@@ -17,17 +17,45 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout awe-v1.0.0 repository
         uses: actions/checkout@v4
+
+      - name: Checkout abanto-kernel-v8.1 for abanto-abi dependency
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: abantoworld/abanto-kernel-v8.1
+          path: abanto-kernel-v8.1
+
+      - name: Ensure abanto-abi path exists
+        run: |
+          echo "=== Checking workspace layout ==="
+          ls -la
+          ls -la abanto-kernel-v8.1 || true
+
+          TARGET_DIR="abanto-kernel-v8.1/abanto-kernel-v8.0/crates"
+          if [ ! -f "$TARGET_DIR/abanto-abi/Cargo.toml" ]; then
+            FOUND_ABI=$(find abanto-kernel-v8.1 -name "Cargo.toml" -path "*/abanto-abi/Cargo.toml" 2>/dev/null | head -n 1)
+            if [ -n "$FOUND_ABI" ]; then
+              ABI_SRC_DIR=$(dirname "$FOUND_ABI")
+              echo "Found abanto-abi at: $ABI_SRC_DIR"
+              mkdir -p "$TARGET_DIR"
+              cp -r "$ABI_SRC_DIR" "$TARGET_DIR/abanto-abi"
+            else
+              echo "abanto-abi not found inside abanto-kernel-v8.1; checking for generator scripts..."
+              find abanto-kernel-v8.1 -maxdepth 3
+            fi
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Rust Nightly & x86_64-unknown-none target
-        uses: dtolnay/rust-toolchain@nightly
+      - name: Install Rust Nightly (2025-02-01) & x86_64-unknown-none target
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: nightly-2025-02-01
           targets: x86_64-unknown-none
           components: rust-src, llvm-tools-preview
 
