@@ -6,7 +6,7 @@
 
 use alloc::vec::Vec;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PcmBuffer {
     pub sample_rate_hz: u32,
     pub channels: u16,
