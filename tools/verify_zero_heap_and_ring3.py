@@ -39,6 +39,12 @@ APP_TOML = APP_DIR / "Cargo.toml"
 LDS_PATH = APP_DIR / "app-aep.ld"
 ELF_PATH = APP_DIR / "target" / "x86_64-unknown-none" / "release" / "abanto-browser-app"
 AEP_OUT = APP_DIR / "target" / "x86_64-unknown-none" / "release" / "abanto-browser.aep"
+AEP_TARGET_OUT = ENGINE_DIR / "target" / "abanto-browser.aep"
+ADM_DIR = ENGINE_DIR / "runtime" / "awe-adm"
+ADM_TOML = ADM_DIR / "Cargo.toml"
+ADM_LDS_PATH = ADM_DIR / "driver-adm.ld"
+ADM_ELF_PATH = ADM_DIR / "target" / "x86_64-unknown-none" / "release" / "awe-adm"
+ADM_OUT = ENGINE_DIR / "target" / "awe.adm"
 KERNEL_DIR = Path("/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0")
 OUT_JSON = ROOT / "reports" / "zero_heap_validation.json"
 
@@ -63,7 +69,10 @@ def run_cmd(cmd: list[str], extra_env: dict[str, str] | None = None) -> subproce
     env["PATH"] = f"{cargo_bin}:{env.get('PATH', '')}"
     if extra_env:
         env.update(extra_env)
-    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+    try:
+        return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+    except OSError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
 
 def parse_elf_segments(readelf_l_out: str) -> tuple[list[dict], bool]:
@@ -202,6 +211,46 @@ def main() -> int:
         f"-C target-feature=-mmx,-sse,-sse2,+soft-float "
         f"-C link-arg=-T{LDS_PATH.resolve()}"
     )
+    adm_rustflags = (
+        f"-C relocation-model=static -C no-redzone=yes "
+        f"-C target-feature=-mmx,-sse,-sse2,+soft-float "
+        f"-C link-arg=-T{ADM_LDS_PATH.resolve()}"
+    )
+
+    build_adm = run_cmd(
+        [
+            "cargo",
+            "build",
+            "--release",
+            "--manifest-path",
+            str(ADM_TOML),
+            "--target",
+            "x86_64-unknown-none",
+        ],
+        extra_env={"RUSTFLAGS": adm_rustflags},
+    )
+
+    adm_meta: dict = {}
+    if build_adm.returncode == 0 and ADM_ELF_PATH.exists():
+        pack_adm_res = run_cmd(
+            [
+                sys.executable,
+                str(ROOT / "tools" / "pack_adm.py"),
+                "--module-id",
+                "218",
+                "--elf",
+                str(ADM_ELF_PATH),
+                "--out",
+                str(ADM_OUT),
+            ]
+        )
+        if pack_adm_res.returncode == 0:
+            adm_meta = json.loads(pack_adm_res.stdout)
+
+    adm_re_l = run_cmd(["readelf", "-lW", str(ADM_ELF_PATH)])
+    adm_segments, adm_wx_ok = parse_elf_segments(adm_re_l.stdout)
+    adm_disasm_audit = audit_objdump_ring3(ADM_ELF_PATH)
+    adm_sym_audit = audit_symbols(ADM_ELF_PATH)
 
     build_aep = run_cmd(
         [
@@ -230,6 +279,8 @@ def main() -> int:
         )
         if pack_res.returncode == 0:
             aep_meta = json.loads(pack_res.stdout)
+            AEP_TARGET_OUT.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(AEP_OUT, AEP_TARGET_OUT)
 
     re_l = run_cmd(["readelf", "-lW", str(ELF_PATH)])
     re_s = run_cmd(["readelf", "-SW", str(ELF_PATH)])
@@ -291,7 +342,14 @@ def main() -> int:
             std_violations.append(rs.relative_to(ROOT).as_posix())
 
     all_ok = (
-        build_aep.returncode == 0
+        build_adm.returncode == 0
+        and adm_meta.get("header_verified", False)
+        and adm_wx_ok
+        and len(adm_segments) >= 3
+        and adm_disasm_audit.get("zero_privileged_instructions", False)
+        and adm_sym_audit.get("zero_external_system_heap_symbols", False)
+        and adm_sym_audit.get("static_bss_pool_symbol_present", False)
+        and build_aep.returncode == 0
         and aep_meta.get("header_verified", False)
         and wx_ok
         and len(segments) >= 3
@@ -308,17 +366,28 @@ def main() -> int:
     )
 
     report = {
-        "architecture": "ABANTO Web Engine — Ring-3 Execution & Bounded Static-Pool Memory",
+        "architecture": "ABANTO Web Engine — Dual Ring-3 Execution (awe.adm + abanto-browser.aep) & Bounded Static-Pool Memory",
         "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "overall_status": "PASS" if all_ok else "FAIL",
         "honest_allocation_classification": {
-            "system_os_heap": "ZERO (zero malloc/free/calloc/realloc/mmap/brk/sbrk; StaticFreeListAllocator over static 2 MiB .bss buffer)",
+            "system_os_heap": "ZERO (zero malloc/free/calloc/realloc/mmap/brk/sbrk; StaticFreeListAllocator over static .bss buffers)",
             "rust_alloc_crate_usage": "BOUNDED_OVER_STATIC_BSS_POOL (all 11 #![no_std] crates use core + bounded alloc containers inside Ring-3 quotas; zero-heap FixedVec & FixedArenaPool available for core-only paths)",
-            "kernel_syscall_boundary": "abanto_abi::syscall via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only",
+            "kernel_syscall_boundary": "abanto_abi::syscall + ABI v8.3 (AudioSubmit=37, IpcSend=5, GrantCreate=27) via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only",
+        },
+        "adm8_binary_inspection": {
+            "module_id": 218,
+            "service_name": "web.engine.awe",
+            "elf_path": str(ADM_ELF_PATH.relative_to(ROOT)),
+            "adm8_path": str(ADM_OUT.relative_to(ROOT)) if ADM_OUT.exists() else None,
+            "adm8_metadata": adm_meta,
+            "wx_segments_enforced": adm_wx_ok,
+            "program_headers": adm_segments,
+            "symbol_audit": adm_sym_audit,
+            "disassembly_audit": adm_disasm_audit,
         },
         "elf_binary_inspection": {
             "elf_path": str(ELF_PATH.relative_to(ROOT)),
-            "aep8_path": str(AEP_OUT.relative_to(ROOT)) if AEP_OUT.exists() else None,
+            "aep8_path": str(AEP_TARGET_OUT.relative_to(ROOT)) if AEP_TARGET_OUT.exists() else None,
             "aep8_metadata": aep_meta,
             "wx_segments_enforced": wx_ok,
             "program_headers": segments,
@@ -331,6 +400,7 @@ def main() -> int:
             "std_violations_count": len(std_violations),
             "std_violations": std_violations,
             "cargo_check_x86_64_none_exit": chk_ws.returncode,
+            "cargo_build_adm8_release_exit": build_adm.returncode,
             "cargo_build_aep8_release_exit": build_aep.returncode,
             "workspace_tests_passed": ws_passed,
             "workspace_tests_failed": ws_failed,
@@ -344,7 +414,7 @@ def main() -> int:
             {"subsystem": "JavaScript VM", "budget_bytes": 128 * 1024, "object_limit": 1024},
             {"subsystem": "JS Garbage Collector", "budget_bytes": 256 * 1024, "object_limit": 2048},
             {"subsystem": "Layout Engine", "budget_bytes": 192 * 1024, "object_limit": 4096},
-            {"subsystem": "Display List & Compositor", "budget_bytes": 384 * 1024, "object_limit": 4096},
+            {"subsystem": "Display List & Compositor", "budget_bytes": 320 * 1024, "object_limit": 4096},
             {"subsystem": "Image & Media Decoder", "budget_bytes": 256 * 1024, "object_limit": 64},
             {"subsystem": "Networking & Cookies", "budget_bytes": 128 * 1024, "object_limit": 256},
             {"subsystem": "WebAssembly Runtime", "budget_bytes": 256 * 1024, "object_limit": 512},

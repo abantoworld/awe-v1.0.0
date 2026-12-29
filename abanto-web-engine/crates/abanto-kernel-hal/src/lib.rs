@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 
 pub mod kernel_v8_1_adapter;
 pub mod abi_v8_3_readiness;
+pub mod abi_v8_3_live;
 pub mod memory_budget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

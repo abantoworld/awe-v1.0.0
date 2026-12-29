@@ -43,6 +43,7 @@ const phase44SerialLogSource =
   '# Status: NOT_TESTED (qemu-system-x86_64 is not installed in this environment).\n' +
   '# Run scripts/run_phase4_4_qemu.sh in a QEMU-enabled environment to capture serial output.\n';
 import abiV83ReadinessSource from '../../abanto-web-engine/crates/abanto-kernel-hal/src/abi_v8_3_readiness.rs?raw';
+import abiV83LiveSource from '../../abanto-web-engine/crates/abanto-kernel-hal/src/abi_v8_3_live.rs?raw';
 import integrationPlanSource from '../../docs/KERNEL_ABI_V8_3_INTEGRATION_PLAN.md?raw';
 import genPhase45PySource from '../../tools/generate_phase4_5_report.py?raw';
 import phase45ReportSource from '../../reports/phase4_5_validation.json?raw';
@@ -89,6 +90,7 @@ export const PHASE4_SUBMODULE_FILES: RustSourceFile[] = [
   { id: 'sdk-runtime-pipeline', crateName: 'abanto-sdk', path: 'crates/abanto-sdk/src/runtime_pipeline.rs', subsystem: 'sdk', description: 'Phase 4.3 12-stage navigation trace, JS-DOM-EventLoop bridge & diagnostics.', code: runtimePipelineRsSource },
   { id: 'runtime-aep-main', crateName: 'abanto-browser-app', path: 'runtime/abanto-browser-app/src/main.rs', subsystem: 'sdk', description: 'Phase 4.3 Ring-3 AEP8 (#![no_std] #![no_main]) browser runtime target.', code: browserAppMainRs },
   { id: 'hal-abi-v83', crateName: 'abanto-kernel-hal', path: 'crates/abanto-kernel-hal/src/abi_v8_3_readiness.rs', subsystem: 'overview', description: 'Phase 4.5 AppContextV2Tail negotiation, capability bounds & revocation tests.', code: abiV83ReadinessSource },
+  { id: 'hal-abi-v83-live', crateName: 'abanto-kernel-hal', path: 'crates/abanto-kernel-hal/src/abi_v8_3_live.rs', subsystem: 'overview', description: 'Live ABI v8.3 bindings: AppContextV2Tail reader, AsutraAudioRing, AudioSubmit=37 & zero-copy IPC surfaces.', code: abiV83LiveSource },
 ];
 
 export const PHASE5_SUBMODULE_FILES: RustSourceFile[] = [
@@ -191,6 +193,7 @@ export function buildWorkspaceBootstrapScript(extraAdapterRust?: string): string
     { id: 'report-p44-qemu-json', crateName: 'abanto-phase3-mod', path: 'reports/phase4_4_qemu_status.json', subsystem: 'overview', description: 'Phase 4.4 QEMU workflow execution status', code: phase44QemuStatusSource },
     { id: 'report-p44-serial', crateName: 'abanto-phase3-mod', path: 'reports/phase4_4_qemu_serial.log', subsystem: 'overview', description: 'Phase 4.4 QEMU serial capture log', code: phase44SerialLogSource },
     { id: 'hal-abi-v83-src', crateName: 'abanto-phase3-mod', path: 'crates/abanto-kernel-hal/src/abi_v8_3_readiness.rs', subsystem: 'overview', description: 'Phase 4.5 ABI v8.3 AppContextV2Tail contract & host compatibility tests', code: abiV83ReadinessSource },
+    { id: 'hal-abi-v83-live-src', crateName: 'abanto-phase3-mod', path: 'crates/abanto-kernel-hal/src/abi_v8_3_live.rs', subsystem: 'overview', description: 'Live ABI v8.3 HAL bindings (AudioSubmit=37, AppContextV2Tail, IPC/GPU/Net)', code: abiV83LiveSource },
     { id: 'docs-v83-plan', crateName: 'abanto-phase3-mod', path: 'docs/KERNEL_ABI_V8_3_INTEGRATION_PLAN.md', subsystem: 'overview', description: 'Phase 4.5 Kernel v8.3 integration checklist & dependency graph', code: integrationPlanSource },
     { id: 'tools-gen-p45', crateName: 'abanto-phase3-mod', path: 'tools/generate_phase4_5_report.py', subsystem: 'overview', description: 'Phase 4.5 validation report generator', code: genPhase45PySource },
     { id: 'report-p45-json', crateName: 'abanto-phase3-mod', path: 'reports/phase4_5_validation.json', subsystem: 'overview', description: 'Phase 4.5 ABI v8.3 integration readiness report', code: phase45ReportSource },

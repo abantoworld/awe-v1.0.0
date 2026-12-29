@@ -1,110 +1,65 @@
 {
-  "architecture": "ABANTO Web Engine \u2014 Ring-3 Execution & Bounded Static-Pool Memory",
-  "generated_at_utc": "2026-12-29T06:31:42.280496+00:00",
-  "overall_status": "PASS",
+  "architecture": "ABANTO Web Engine \u2014 Dual Ring-3 Execution (awe.adm + abanto-browser.aep) & Bounded Static-Pool Memory",
+  "generated_at_utc": "2026-12-29T08:55:16.942102+00:00",
+  "overall_status": "FAIL",
   "honest_allocation_classification": {
-    "system_os_heap": "ZERO (zero malloc/free/calloc/realloc/mmap/brk/sbrk; StaticFreeListAllocator over static 2 MiB .bss buffer)",
+    "system_os_heap": "ZERO (zero malloc/free/calloc/realloc/mmap/brk/sbrk; StaticFreeListAllocator over static .bss buffers)",
     "rust_alloc_crate_usage": "BOUNDED_OVER_STATIC_BSS_POOL (all 11 #![no_std] crates use core + bounded alloc containers inside Ring-3 quotas; zero-heap FixedVec & FixedArenaPool available for core-only paths)",
-    "kernel_syscall_boundary": "abanto_abi::syscall via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only"
+    "kernel_syscall_boundary": "abanto_abi::syscall + ABI v8.3 (AudioSubmit=37, IpcSend=5, GrantCreate=27) via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only"
   },
-  "elf_binary_inspection": {
-    "elf_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
-    "aep8_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser.aep",
-    "aep8_metadata": {
-      "magic": "AEP8",
-      "version": "0x0800",
-      "app_id": "0x00a1",
-      "app_rev": 1,
-      "window_flags": 1,
-      "entry_offset": "0x0",
-      "exit_offset": "0xd0b",
-      "payload_size_bytes": 2350392,
-      "header_size_bytes": 32,
-      "total_size_bytes": 2350424,
-      "fnv1a_64": "0x1cd7dfb8810ae710",
-      "header_verified": true,
-      "init_size_bytes": 2350392,
-      "bss_size_bytes": 0,
-      "base_va": "0x0000000003000000",
-      "elf_path": "/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
-      "aep_path": "/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser.aep",
-      "format": "AEP8-LEGACY-v1 (unencrypted flat PT_LOAD)"
-    },
+  "adm8_binary_inspection": {
+    "module_id": 218,
+    "service_name": "web.engine.awe",
+    "elf_path": "abanto-web-engine/runtime/awe-adm/target/x86_64-unknown-none/release/awe-adm",
+    "adm8_path": null,
+    "adm8_metadata": {},
     "wx_segments_enforced": true,
-    "program_headers": [
-      {
-        "offset": "0x001000",
-        "vaddr": "0x0000000003000000",
-        "filesz": 202728,
-        "memsz": 202728,
-        "flags": "R E",
-        "wx_enforced": true
-      },
-      {
-        "offset": "0x033000",
-        "vaddr": "0x0000000003032000",
-        "filesz": 44423,
-        "memsz": 44423,
-        "flags": "R",
-        "wx_enforced": true
-      },
-      {
-        "offset": "0x03e000",
-        "vaddr": "0x000000000303d000",
-        "filesz": 2100536,
-        "memsz": 2100536,
-        "flags": "RW",
-        "wx_enforced": true
-      }
-    ],
-    "sections": {
-      ".text": {
-        "addr": "0x03000000",
-        "size_bytes": 202728,
-        "flags": "AX"
-      },
-      ".rodata": {
-        "addr": "0x03032000",
-        "size_bytes": 44423,
-        "flags": "AM"
-      },
-      ".data": {
-        "addr": "0x0303d000",
-        "size_bytes": 2600,
-        "flags": "WA"
-      },
-      ".bss": {
-        "addr": "0x0303da30",
-        "size_bytes": 2097218,
-        "flags": "WA"
-      }
-    },
+    "program_headers": [],
     "symbol_audit": {
       "undefined_system_alloc_symbols": [],
       "zero_external_system_heap_symbols": true,
-      "static_bss_pool_symbol_present": true,
-      "static_bss_pool_symbol": "_ZN18abanto_browser_app5ALLOC17hcf1abd56c11a0721E (b) @ 0x000000000303da30",
-      "stack_guard_symbol_present": true,
-      "stack_guard_symbol": "_ZN18abanto_browser_app11STACK_GUARD17h0eb761aca7393355E (r) @ 0x00000000030320b0"
+      "static_bss_pool_symbol_present": false,
+      "static_bss_pool_symbol": null,
+      "stack_guard_symbol_present": false,
+      "stack_guard_symbol": null
     },
     "disassembly_audit": {
-      "tool": "objdump",
-      "disassembled": true,
-      "text_instruction_count": 51562,
-      "syscall_instruction_count": 22,
-      "privileged_instruction_hits": [],
-      "zero_privileged_instructions": true
+      "tool": "/usr/bin/objdump",
+      "disassembled": false,
+      "error": "/usr/bin/objdump: '/app/applet/abanto-web-engine/runtime/awe-adm/target/x86_64-unknown-none/release/awe-adm': No such file\n/usr/bin/objdump: section '.text' mentioned in a -j option, but not found in any input file"
+    }
+  },
+  "elf_binary_inspection": {
+    "elf_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
+    "aep8_path": null,
+    "aep8_metadata": {},
+    "wx_segments_enforced": true,
+    "program_headers": [],
+    "sections": {},
+    "symbol_audit": {
+      "undefined_system_alloc_symbols": [],
+      "zero_external_system_heap_symbols": true,
+      "static_bss_pool_symbol_present": false,
+      "static_bss_pool_symbol": null,
+      "stack_guard_symbol_present": false,
+      "stack_guard_symbol": null
+    },
+    "disassembly_audit": {
+      "tool": "/usr/bin/objdump",
+      "disassembled": false,
+      "error": "/usr/bin/objdump: '/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app': No such file\n/usr/bin/objdump: section '.text' mentioned in a -j option, but not found in any input file"
     }
   },
   "verification": {
     "kernel_v8_1_read_only": true,
     "std_violations_count": 0,
     "std_violations": [],
-    "cargo_check_x86_64_none_exit": 0,
-    "cargo_build_aep8_release_exit": 0,
-    "workspace_tests_passed": 62,
+    "cargo_check_x86_64_none_exit": 127,
+    "cargo_build_adm8_release_exit": 127,
+    "cargo_build_aep8_release_exit": 127,
+    "workspace_tests_passed": 0,
     "workspace_tests_failed": 0,
-    "zero_heap_ring3_tests_passed": 5,
+    "zero_heap_ring3_tests_passed": 0,
     "zero_heap_ring3_tests_failed": 0
   },
   "subsystem_budgets_ring3_compact": [
@@ -140,7 +95,7 @@
     },
     {
       "subsystem": "Display List & Compositor",
-      "budget_bytes": 393216,
+      "budget_bytes": 327680,
       "object_limit": 4096
     },
     {

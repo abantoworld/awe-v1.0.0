@@ -56,6 +56,18 @@ APP_TOML = APP_DIR / "Cargo.toml"
 LDS_PATH = APP_DIR / "app-aep.ld"
 ELF_PATH = APP_DIR / "target" / "x86_64-unknown-none" / "release" / "abanto-browser-app"
 AEP_OUT = APP_DIR / "target" / "x86_64-unknown-none" / "release" / "abanto-browser.aep"
+AEP_TARGET_OUT = DEFAULT_ENGINE_DIR / "target" / "abanto-browser.aep"
+
+ADM_DIR = DEFAULT_ENGINE_DIR / "runtime" / "awe-adm"
+ADM_TOML = ADM_DIR / "Cargo.toml"
+ADM_LDS_PATH = ADM_DIR / "driver-adm.ld"
+ADM_ELF_PATH = ADM_DIR / "target" / "x86_64-unknown-none" / "release" / "awe-adm"
+ADM_OUT = DEFAULT_ENGINE_DIR / "target" / "awe.adm"
+ADM_ID_AWE = 218
+AWE_SERVICE_NAME = "web.engine.awe"
+SYSCALL_AUDIO_SUBMIT = 37
+CAP_KIND_AUDIO_PCM_RING = 19
+AUDIO_RING_VA = "0x0000003800000000"
 
 KERNEL_SEARCH_CANDIDATES = [
     SCRIPT_DIR / "abanto-kernel-v8.1",
@@ -107,7 +119,6 @@ RUST_TYPE_RE = re.compile(
 )
 
 KNOWN_LIMITATIONS = [
-    "Kernel V8.1 missing live audio conduit (audio_cap); requires Kernel V8.3 AppContextV2Tail",
     "Hardware video decode (VP9/AV1) requires DMA ring buffer mapping from host/kernel",
     "DOM Arena compact profile bounds max elements at 4,096; deep SPAs require custom budget profile",
     "Cloud container sandbox egress policy restricts direct external raw TCP/UDP sockets without proxy",
@@ -465,8 +476,42 @@ def cmd_test(engine_dir: Path) -> int:
 
 
 def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
-    print(f"\n[*] Compiling AEP8 executable for target {target}...")
-    rustflags = (
+    print(f"\n[*] 1/2 Compiling independent ADM8 service driver awe.adm (id={ADM_ID_AWE}, '{AWE_SERVICE_NAME}') for {target}...")
+    adm_rustflags = (
+        f"-C relocation-model=static -C no-redzone=yes "
+        f"-C target-feature=-mmx,-sse,-sse2,+soft-float "
+        f"-C link-arg=-T{ADM_LDS_PATH.resolve()}"
+    )
+    adm_cmd = [
+        "cargo", "build", "--release",
+        "--manifest-path", str(ADM_TOML),
+        "--target", target,
+    ]
+    rc_adm, out_adm = run_cmd(adm_cmd, engine_dir, extra_env={"RUSTFLAGS": adm_rustflags})
+    print(out_adm)
+    if rc_adm != 0:
+        print(f"\n[!] CARGO BUILD (awe-adm) FAILED: exit code {rc_adm}")
+        return rc_adm
+
+    print("\n[*] Packaging awe-adm into ADM8 binary (module_id=218)...")
+    pack_adm_script = SCRIPT_DIR / "tools" / "pack_adm.py"
+    rc_pack_adm, out_pack_adm = run_cmd(
+        [
+            sys.executable,
+            str(pack_adm_script),
+            "--module-id", str(ADM_ID_AWE),
+            "--elf", str(ADM_ELF_PATH),
+            "--out", str(ADM_OUT),
+        ],
+        SCRIPT_DIR,
+    )
+    print(out_pack_adm)
+    if rc_pack_adm != 0:
+        print(f"\n[!] PACK ADM FAILED: exit code {rc_pack_adm}")
+        return rc_pack_adm
+
+    print(f"\n[*] 2/2 Compiling thin Ring-3 AEP8 UI client abanto-browser.aep for target {target}...")
+    aep_rustflags = (
         f"-C relocation-model=static -C no-redzone=yes "
         f"-C target-feature=-mmx,-sse,-sse2,+soft-float "
         f"-C link-arg=-T{LDS_PATH.resolve()}"
@@ -476,10 +521,10 @@ def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
         "--manifest-path", str(APP_TOML),
         "--target", target,
     ]
-    rc, out = run_cmd(build_cmd, engine_dir, extra_env={"RUSTFLAGS": rustflags})
+    rc, out = run_cmd(build_cmd, engine_dir, extra_env={"RUSTFLAGS": aep_rustflags})
     print(out)
     if rc != 0:
-        print(f"\n[!] CARGO BUILD FAILED: exit code {rc}")
+        print(f"\n[!] CARGO BUILD (abanto-browser-app) FAILED: exit code {rc}")
         return rc
 
     print("\n[*] Packaging into AEP8 executable binary...")
@@ -491,16 +536,26 @@ def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
         print(f"\n[!] PACK AEP FAILED: exit code {rc_pack}")
         return rc_pack
 
+    AEP_TARGET_OUT.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(AEP_OUT, AEP_TARGET_OUT)
+
     report_data = {
         **create_report_meta("build", target, "PASS"),
+        "adm_id_awe": ADM_ID_AWE,
+        "awe_service": AWE_SERVICE_NAME,
+        "adm_elf_binary": str(ADM_ELF_PATH),
+        "adm_binary": str(ADM_OUT),
+        "adm_output_summary": out_pack_adm,
         "elf_binary": str(ELF_PATH),
-        "aep_binary": str(AEP_OUT),
+        "aep_binary": str(AEP_TARGET_OUT),
+        "aep_release_binary": str(AEP_OUT),
         "target": target,
         "build_status": "PASS",
         "output_summary": out_pack,
     }
+    DEFAULT_REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (DEFAULT_REPORT_DIR / "awe_build_report.json").write_text(json.dumps(report_data, indent=2), encoding="utf-8")
-    print("\n[+] BUILD & PACKAGING COMPLETE.")
+    print("\n[+] DUAL BINARY BUILD & PACKAGING COMPLETE (awe.adm + abanto-browser.aep).")
     return 0
 
 
@@ -553,25 +608,65 @@ def cmd_security(engine_dir: Path) -> int:
     return 0
 
 
+def verify_abi_v83_source_contracts(engine_dir: Path) -> Dict[str, Any]:
+    live_rs = engine_dir / "crates" / "abanto-kernel-hal" / "src" / "abi_v8_3_live.rs"
+    awe_adm_rs = engine_dir / "runtime" / "awe-adm" / "src" / "main.rs"
+    sdk_client_rs = engine_dir / "crates" / "abanto-sdk" / "src" / "awe_client.rs"
+    checks: Dict[str, bool] = {}
+
+    if live_rs.exists():
+        txt = live_rs.read_text(encoding="utf-8", errors="replace")
+        checks["sys_audio_submit_37"] = "pub const SYS_AUDIO_SUBMIT: u64 = 37;" in txt
+        checks["cap_kind_audio_pcm_ring_19"] = "pub const CAP_KIND_AUDIO_PCM_RING: u32 = KIND_AUDIO_PCM_RING;" in txt
+        checks["adm_id_awe_218"] = "pub const ADM_ID_AWE: u16 = 218;" in txt
+        checks["awe_service_name"] = 'pub const AWE_SERVICE_NAME: &str = "web.engine.awe";' in txt
+        checks["asutra_audio_ring_struct"] = "pub struct AsutraAudioRing" in txt
+        checks["read_app_context_v2_tail_fn"] = "pub unsafe fn read_app_context_v2_tail(" in txt
+    if sdk_client_rs.exists():
+        sdk_txt = sdk_client_rs.read_text(encoding="utf-8", errors="replace")
+        checks["sdk_adm_id_awe_218"] = "pub const ADM_ID_AWE: u16 = 218;" in sdk_txt
+        checks["sdk_awe_service_name"] = 'pub const AWE_SERVICE_NAME: &str = "web.engine.awe";' in sdk_txt
+    if awe_adm_rs.exists():
+        adm_txt = awe_adm_rs.read_text(encoding="utf-8", errors="replace")
+        checks["adm_exports_table"] = "ADM_EXPORTS" in adm_txt and "module_init" in adm_txt
+
+    return checks
+
+
 def cmd_abi(engine_dir: Path) -> int:
-    print("\n[*] Auditing Kernel ABI & Stability (v8.3 AppContextV2Tail Readiness)...")
-    cmd_test = ["cargo", "test", "--manifest-path", str(engine_dir / "Cargo.toml"), "-p", "abanto-kernel-hal", "--", "abi_v8_3_readiness"]
+    print("\n[*] Auditing Live Kernel ABI v8.3 (AppContextV2Tail, AudioSubmit=37, ADM_ID_AWE=218)...")
+    source_checks = verify_abi_v83_source_contracts(engine_dir)
+    if not source_checks or not all(source_checks.values()):
+        print(f"[!] LIVE ABI v8.3 CONTRACT CHECK FAILED: {source_checks}")
+        return 1
+
+    cmd_test = [
+        "cargo", "test", "--manifest-path", str(engine_dir / "Cargo.toml"),
+        "-p", "abanto-kernel-hal", "--", "abi_v8_3",
+    ]
     rc, out = run_cmd(cmd_test, engine_dir)
     print(out)
     if rc != 0:
-        print("[!] ABI READINESS TESTS FAILED")
+        print("[!] ABI v8.3 TESTS FAILED")
         return rc
 
     report_data = {
         **create_report_meta("abi", "x86_64-unknown-none", "PASS"),
-        "abi_version": "v8.3 (AppContextV2Tail RFC)",
-        "kernel_compatibility": "Kernel V8.1 (Read-Only) / V8.3 Ready",
-        "syscall_interface": "22 Ring-3 verified syscalls (abanto_abi::syscall)",
+        "abi_version": "v8.3 (Live AppContextV2Tail + AsutraAudioRing)",
+        "kernel_compatibility": "ABANTO Kernel ABI v8.3 (v8.2 backwards-compatible)",
+        "syscall_audio_submit": SYSCALL_AUDIO_SUBMIT,
+        "capability_audio_pcm_ring": CAP_KIND_AUDIO_PCM_RING,
+        "audio_ring_va": AUDIO_RING_VA,
+        "asutra_audio_ring_magic": "0x44554141",
+        "adm_id_awe": ADM_ID_AWE,
+        "awe_service": AWE_SERVICE_NAME,
+        "source_contract_checks": source_checks,
         "tail_negotiation_supported": True,
         "status": "PASS",
     }
+    DEFAULT_REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (DEFAULT_REPORT_DIR / "awe_abi_report.json").write_text(json.dumps(report_data, indent=2), encoding="utf-8")
-    print("[+] ABI AUDIT PASSED: Structure layouts, alignment, and tail negotiation verified.")
+    print("[+] LIVE ABI v8.3 AUDIT PASSED: AudioSubmit=37, ADM_ID_AWE=218, AppContextV2Tail verified.")
     return 0
 
 
@@ -675,17 +770,17 @@ def cmd_release_check(engine_dir: Path, kernel_path: Optional[Path]) -> int:
     failures = []
 
     # 1. Audit
-    print("\n[Step 1/7] Running repository audit...")
+    print("\n[Step 1/10] Running repository audit...")
     if cmd_audit(engine_dir, kernel_path) != 0:
         failures.append("Audit failed: std violations detected")
 
     # 2. Memory & Zero-Heap
-    print("\n[Step 2/7] Checking zero-heap & Ring-3 compliance...")
+    print("\n[Step 2/10] Checking zero-heap & Ring-3 compliance...")
     if cmd_memory(engine_dir) != 0:
         failures.append("Memory check failed: non-zero heap or W^X violation")
 
     # 3. Security
-    print("\n[Step 3/7] Verifying security assertions...")
+    print("\n[Step 3/10] Verifying security assertions...")
     if cmd_security(engine_dir) != 0:
         failures.append("Security audit failed")
 

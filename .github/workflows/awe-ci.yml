@@ -27,6 +27,7 @@ jobs:
 
       - name: Run core workspace tests (11 no_std crates + X.509 Root CA)
         run: |
+          python3 awe.py audit
           cargo test --manifest-path abanto-web-engine/Cargo.toml
 
       - name: Check abanto-kernel-hal with abanto-kernel-v8-1 ABI
@@ -36,25 +37,9 @@ jobs:
             --features abanto-kernel-v8-1 \
             --target x86_64-unknown-none
 
-      - name: Build and pack awe.adm (ADM8, module_id=218)
+      - name: Build dual binaries (awe.adm + abanto-browser.aep) via awe.py
         run: |
-          RUSTFLAGS="-C relocation-model=static -C no-redzone=yes -C target-feature=-mmx,-sse,-sse2,+soft-float -C link-arg=-T$PWD/abanto-web-engine/runtime/awe-adm/driver-adm.ld" \
-            cargo build --release \
-            --manifest-path abanto-web-engine/runtime/awe-adm/Cargo.toml \
-            --target x86_64-unknown-none
-          python3 tools/pack_adm.py \
-            --elf abanto-web-engine/runtime/awe-adm/target/x86_64-unknown-none/release/awe-adm \
-            --out abanto-web-engine/target/awe.adm
-
-      - name: Build and pack abanto-browser.aep (AEP8)
-        run: |
-          RUSTFLAGS="-C relocation-model=static -C no-redzone=yes -C target-feature=-mmx,-sse,-sse2,+soft-float -C link-arg=-T$PWD/abanto-web-engine/runtime/abanto-browser-app/app-aep.ld" \
-            cargo build --release \
-            --manifest-path abanto-web-engine/runtime/abanto-browser-app/Cargo.toml \
-            --target x86_64-unknown-none
-          python3 tools/pack_aep.py \
-            --elf abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app \
-            --out abanto-web-engine/target/abanto-browser.aep
+          python3 awe.py build
           python3 tools/verify_aep8_loader.py
 
       - name: Build and pack abanto-youtube.aep (AEP8, app_id=0x00a2)

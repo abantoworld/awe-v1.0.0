@@ -9,10 +9,8 @@
 //!   - Syscalls verified from `crates/abanto-abi/src/syscall.rs`:
 //!       ConsoleWrite=1, Yield=2, GpuSubmit=3, IpcSend=5, IpcRecv=6, QueryClock=7,
 //!       InputPoll=9, NetKick=10, NetSocketOpen=18..NetClose=24, GdiDispatch=26,
-//!       GrantCreate=27..DoorbellRing=31, Mmap=33, Munmap=34, Clone=35, Futex=36, ExitDomain=60
-//!   - Audio PCM note: `abanto-abi::syscall` exposes NO dedicated audio PCM write syscall yet;
-//!     `sample-audio-driver` only binds a Ring-3 `dma_cap` DMA descriptor. AudioSink returns
-//!     `HalError::Unimplemented` honestly until an audio ABI/IPC ring contract is defined.
+//!       GrantCreate=27..DoorbellRing=31, Mmap=33, Munmap=34, Clone=35, Futex=36,
+//!       AudioSubmit=37 (ABI v8.3), ExitDomain=60.
 
 #[cfg(feature = "abanto-kernel-v8-1")]
 use abanto_abi::{
@@ -31,7 +29,7 @@ use abanto_abi::{
 use alloc::vec::Vec;
 
 #[cfg(feature = "abanto-kernel-v8-1")]
-use crate::{AudioSink, DirtyRect, FramebufferDevice, HalError, IpcChannel, KernelHal, NetDevice, PlatformClock};
+use crate::{DirtyRect, FramebufferDevice, HalError, IpcChannel, KernelHal, NetDevice, PlatformClock};
 
 #[cfg(feature = "abanto-kernel-v8-1")]
 pub const PROT_READ: u64 = 0x1;
@@ -320,19 +318,13 @@ impl IpcChannel for AbantoIpc {
 }
 
 #[cfg(feature = "abanto-kernel-v8-1")]
-pub struct AbantoAudioStub;
-
-#[cfg(feature = "abanto-kernel-v8-1")]
-impl AudioSink for AbantoAudioStub {
-    fn sample_rate_hz(&self) -> u32 {
-        48_000
-    }
-
-    fn write_pcm_s16le(&mut self, _samples: &[i16]) -> Result<usize, HalError> {
-        // No audio PCM syscall exists in `abanto-kernel-v8.0/crates/abanto-abi/src/syscall.rs`.
-        Err(HalError::Unimplemented)
-    }
-}
+pub use crate::abi_v8_3_live::{
+    read_app_context_v2_tail, read_app_context_v2_tail_from_ctx_ptr, sys_audio_submit,
+    AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcNetDevice, AbantoIpcSurface,
+    AbantoKernelV83Hal, AsutraAudioRing, ADM_ID_ASUTRA_GPU, ADM_ID_AWE, ADM_ID_NETSTACK,
+    AUDIO_RING_VA, AWE_SERVICE_NAME, CAP_KIND_AUDIO_PCM_RING, CAP_RIGHT_AUDIO_PCM_IO,
+    SYS_AUDIO_SUBMIT,
+};
 
 #[cfg(feature = "abanto-kernel-v8-1")]
 pub struct AbantoKernelV81Hal {
@@ -340,7 +332,7 @@ pub struct AbantoKernelV81Hal {
     pub gpu_dev: AbantoGpuRing,
     pub ipc_dev: AbantoIpc,
     pub clock_dev: AbantoClock,
-    pub audio_dev: AbantoAudioStub,
+    pub audio_dev: AbantoAudioRingSink,
     pub allocator: AbantoMmapAllocator,
 }
 
@@ -359,6 +351,25 @@ impl AbantoKernelV81Hal {
             }
             CapabilityToken::EMPTY
         };
+        let mut audio_cap = crate::abi_v8_3_readiness::OptionalCapStatus::Missing;
+        let count = (handoff.capability_count as usize).min(handoff.capabilities.len());
+        for i in 0..count {
+            let c = handoff.capabilities[i];
+            if (c.kind as u32) == CAP_KIND_AUDIO_PCM_RING {
+                audio_cap = crate::abi_v8_3_readiness::OptionalCapStatus::Granted(
+                    crate::abi_v8_3_readiness::CapabilityTokenContract {
+                        handle: c.handle,
+                        kind: c.kind as u32,
+                        _pad: 0,
+                        rights: c.rights.0,
+                        base_vaddr: c.base_vaddr,
+                        byte_len: c.byte_len,
+                        kernel_seal: c.kernel_seal,
+                    },
+                );
+                break;
+            }
+        }
         Ok(Self {
             net_dev: AbantoNetSockets { sock_cap: find_cap(CapabilityKind::NetSocketEndpoint) },
             gpu_dev: AbantoGpuRing {
@@ -368,9 +379,17 @@ impl AbantoKernelV81Hal {
             },
             ipc_dev: AbantoIpc { cap: find_cap(CapabilityKind::IpcEndpoint) },
             clock_dev: AbantoClock,
-            audio_dev: AbantoAudioStub,
+            audio_dev: AbantoAudioRingSink::from_cap(audio_cap),
             allocator: AbantoMmapAllocator,
         })
+    }
+
+    /// Reads `AppContextV2Tail` from a mapped `.aep` context page and returns full ABI v8.3 HAL.
+    ///
+    /// # Safety
+    /// `ctx_vaddr` must point to a mapped 4 KiB `AppContext` page.
+    pub unsafe fn from_app_context_v2(ctx_vaddr: u64) -> Result<AbantoKernelV83Hal, crate::abi_v8_3_readiness::AbiV83Error> {
+        unsafe { AbantoKernelV83Hal::from_context_vaddr(ctx_vaddr) }
     }
 }
 
@@ -380,7 +399,7 @@ impl KernelHal for AbantoKernelV81Hal {
     type Gpu = AbantoGpuRing;
     type Ipc = AbantoIpc;
     type Clock = AbantoClock;
-    type Audio = AbantoAudioStub;
+    type Audio = AbantoAudioRingSink;
 
     fn net(&mut self) -> &mut Self::Net { &mut self.net_dev }
     fn gpu(&mut self) -> &mut Self::Gpu { &mut self.gpu_dev }

@@ -1,24 +1,14 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! ABANTO Web Engine System Driver (`awe.adm`, `ADM8`, `module_id = 218`).
+//! ABANTO Web Engine System Driver (`awe.adm`, `ADM8`, `module_id = 218`, `"web.engine.awe"`).
 //!
-//! Pure `#![no_std]` Ring-3 driver module for `abanto-kernel-v8.1`.
-//! Runs as a shared OS web-engine service so lightweight `browser.aep` apps can
-//! create isolated browsing sessions, navigate real HTTPS websites (with X.509
-//! certificate verification via the 14 embedded Mozilla/Debian root CAs), and
-//! receive rendered frames over `asutra-gpu.adm` / shared framebuffers.
-//!
-//! Verified `abanto-kernel-v8.1` ABI alignment:
-//!   - Link base: `ADM_MODULE_BASE_VA = 0x0200_0000` (`driver-adm.ld`)
-//!   - Header: 32-byte `AdmModuleHeader` (`b"ADM8"`, version `0x0800`, FNV-1a 64)
-//!   - Exports: `ADM_EXPORTS = [module_init, module_unload]` in `.adm_exports`
-//!   - Reserved IDs already taken in kernel: 200 (AbantoFS), 210 (ATA/AHCI),
-//!     211 (ACPI), 212 (netstack.adm), 213 (PS/2), 214 (USB HID),
-//!     215 (hybrid_input), 217 (asutra_gpu) -> `ADM_ID_AWE = 218` is free.
-//!   - Network path: calls `DriverContext::net_dispatch` (`netstack.adm`) for
-//!     raw DNS/TCP, then performs Ring-3 TLS 1.3 + X.509 verification in `abanto-net`
-//!     because `driver-netstack/src/main.rs` does not validate X.509 chains.
+//! Pure `#![no_std]` Ring-3 driver module for `abanto-kernel-v8.1` / ABI v8.3.
+//! Runs as an independent OS web-engine service (`ADM_ID_AWE = 218`, service `"web.engine.awe"`):
+//!   - Serves thin sandboxed `.aep` clients (`abanto-browser.aep`, `youtube.aep`) over `IpcEndpoint`
+//!   - Binds `NetDevice` to `netstack.adm` (212) + verified Ring-3 TLS 1.3 & 14 Mozilla/Debian Root CAs
+//!   - Renders pages into zero-copy `GrantCreate`/`AsutraCommandRing` surfaces via `asutra_gpu.adm` (217)
+//!   - Routes decoded 48 kHz `PCM_S16LE` frames to `AsutraAudioRing` + `SyscallNumber::AudioSubmit (37)`
 
 extern crate alloc;
 
@@ -30,6 +20,11 @@ use abanto_abi::module_lifecycle::{DriverContext, GdiDispatchFn, InputPollFn};
 use abanto_abi::net_socket::{NetDispatchFn, NetIpAddr, NetProto, NetSocketOp, NetSocketRequest};
 use abanto_abi::syscall::{sys_console_write, sys_exit, sys_query_clock, sys_yield};
 use abanto_abi::ABANTO_ABI_MAGIC;
+use abanto_kernel_hal::abi_v8_3_live::{
+    sys_audio_submit, sys_grant_map_v83, AbantoAweFramebuffer, ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK,
+    AWE_SERVICE_NAME, AWE_SERVICE_NAME_BYTES, GRANT_RIGHT_READ, GRANT_RIGHT_WRITE,
+};
+use abanto_kernel_hal::abi_v8_3_readiness::OptionalCapStatus;
 use abanto_kernel_hal::memory_budget::{
     validate_ring3_user_ptr, BudgetProfile, MemoryLedger, StackGuard, StaticFreeListAllocator,
 };
@@ -37,15 +32,16 @@ use abanto_kernel_hal::{HalError, NetCapabilityPolicy, NetDevice, PlatformClock}
 use abanto_net::http::fetch_url_with_policy;
 use abanto_net::x509::TrustedRootStore;
 use abanto_net::CookieJar;
+use abanto_sdk::awe_client::{
+    AweIpcOp, AweIpcRequest, AweIpcResponse, ADM_ID_AWE, AWE_IPC_ABI_VERSION,
+};
 use abanto_sdk::runtime_pipeline::{IntegratedRuntime, NetworkBinding};
 use abanto_sdk::{AbantoConfig, AbantoEvent, ABANTO_ABI_VERSION};
 
-/// Free canonical module ID in `abanto-kernel-v8.1` (`200, 210..=215, 217` are reserved).
-pub const ADM_ID_AWE: u16 = 218;
-pub const AWE_PCI_VENDOR: u16 = 0xFFFF; // Virtual/software driver
+pub const AWE_PCI_VENDOR: u16 = 0xFFFF; // Virtual/software OS service driver
 pub const AWE_PCI_DEVICE: u16 = 0xAE01; // ABANTO Web Engine v1
-pub const AWE_IPC_ABI_VERSION: u32 = 1;
 pub const MAX_AWE_SESSIONS: usize = 8;
+pub const AWE_SHARED_SURFACE_BASE_VA: u64 = 0x0000_0040_0000_0000;
 
 /// Exact 2 MiB Ring-3 static coalescing `.bss` pool (matches `BudgetProfile::ring3_compact()`).
 const ARENA_BYTES: usize = 2 * 1024 * 1024;
@@ -87,9 +83,7 @@ fn panic(_info: &PanicInfo) -> ! {
     sys_exit(-1i64 as u64);
 }
 
-/// Adapts `abanto-kernel-v8.1`'s `DriverContext::net_dispatch` (`netstack.adm`)
-/// into `abanto-kernel-hal::NetDevice` so `abanto-net` can perform real DNS/TCP
-/// and verify TLS 1.3 + X.509 certificates against the 14 embedded root CAs.
+/// Adapts `abanto-kernel-v8.1` `netstack.adm` (212) `DriverContext::net_dispatch` into `NetDevice`.
 struct DriverNetAdapter {
     ctx: *mut DriverContext,
     dispatch: NetDispatchFn,
@@ -198,53 +192,12 @@ impl NetDevice for DriverNetAdapter {
     }
 }
 
-/// IPC operations exposed by `awe.adm` to thin `browser.aep` client applications.
-#[repr(u32)]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum AweIpcOp {
-    CreateSession = 1,
-    Navigate = 2,
-    DispatchInput = 3,
-    DestroySession = 4,
-    QueryStatus = 5,
-}
-
-/// Fixed `#[repr(C)]` request envelope sent by `browser.aep` to `awe.adm`.
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct AweIpcRequest {
-    pub abi_version: u32,
-    pub op: u32,
-    pub owner_domain_id: u32,
-    pub session_id: u32,
-    pub viewport_w: u32,
-    pub viewport_h: u32,
-    pub event_kind: u32,
-    pub event_x: i32,
-    pub event_y: i32,
-    pub event_code: u32,
-    pub url_len: u16,
-    pub _pad: u16,
-    pub url: [u8; 256],
-}
-
-/// Fixed `#[repr(C)]` response returned by `awe.adm` to `browser.aep`.
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct AweIpcResponse {
-    pub status: i32,
-    pub session_id: u32,
-    pub http_status: u16,
-    pub tls_verified: u8,
-    pub _pad: u8,
-    pub root_ca_count: u32,
-    pub active_sessions: u32,
-}
-
 struct AweSession {
     owner_domain_id: u32,
     runtime: IntegratedRuntime,
     cookies: CookieJar,
+    framebuffer_grant_id: u64,
+    rendered_frames: u32,
 }
 
 struct AweDriverState {
@@ -289,7 +242,7 @@ impl AweDriverState {
 
 static mut AWE_STATE: AweDriverState = AweDriverState::empty();
 
-/// Shared service dispatcher that `abanto-kernel` / `browser.aep` IPC proxy invokes.
+/// Shared service dispatcher invoked via kernel IPC / `awe.adm` service `"web.engine.awe"`.
 #[no_mangle]
 pub extern "C" fn awe_ipc_dispatch(
     req: *const AweIpcRequest,
@@ -313,10 +266,9 @@ pub extern "C" fn awe_ipc_dispatch(
 
     let r = unsafe { &*req };
     let out = unsafe { &mut *resp };
+    *out = AweIpcResponse::EMPTY;
     out.status = -1;
     out.session_id = r.session_id;
-    out.http_status = 0;
-    out.tls_verified = 0;
 
     if r.abi_version != AWE_IPC_ABI_VERSION {
         return -2;
@@ -344,6 +296,8 @@ pub extern "C" fn awe_ipc_dispatch(
                         owner_domain_id: r.owner_domain_id,
                         runtime: IntegratedRuntime::new(cfg),
                         cookies: CookieJar::new(),
+                        framebuffer_grant_id: 0,
+                        rendered_frames: 0,
                     });
                     out.session_id = idx as u32;
                     out.status = 0;
@@ -351,7 +305,7 @@ pub extern "C" fn awe_ipc_dispatch(
                     return 0;
                 }
             }
-            out.status = -4; // All MAX_AWE_SESSIONS slots busy
+            out.status = -4;
             -4
         }
         x if x == AweIpcOp::Navigate as u32 => {
@@ -360,14 +314,14 @@ pub extern "C" fn awe_ipc_dispatch(
                 return -5;
             };
             if sess.owner_domain_id != r.owner_domain_id {
-                return -6; // Cross-domain session isolation
+                return -6;
             }
             let url_len = (r.url_len as usize).min(r.url.len());
             let Ok(url) = core::str::from_utf8(&r.url[..url_len]) else {
                 return -7;
             };
             let Some(dispatch) = state.net_dispatch else {
-                out.status = -8; // netstack.adm not bound in DriverContext
+                out.status = -8;
                 return -8;
             };
 
@@ -385,7 +339,10 @@ pub extern "C" fn awe_ipc_dispatch(
                     out.http_status = http_resp.status_code;
                     out.tls_verified = if is_https { 1 } else { 0 };
                     let html = String::from_utf8_lossy(&http_resp.body).into_owned();
-                    let _trace = sess.runtime.navigate::<KernelClock, abanto_kernel_hal::kernel_v8_1_adapter::AbantoGpuRing>(
+                    let w = sess.runtime.engine.config.viewport_width;
+                    let h = sess.runtime.engine.config.viewport_height;
+                    let mut fb = AbantoAweFramebuffer::headless(w, h, 0, OptionalCapStatus::Missing);
+                    let _trace = sess.runtime.navigate::<KernelClock, AbantoAweFramebuffer>(
                         url,
                         NetworkBinding::SuppliedDocument {
                             protocol: if is_https { "tls13-http1" } else { "http1" },
@@ -393,8 +350,11 @@ pub extern "C" fn awe_ipc_dispatch(
                             html,
                         },
                         &clock,
-                        None,
+                        Some(&mut fb),
                     );
+                    sess.rendered_frames = sess.rendered_frames.saturating_add(1);
+                    out.rendered_frames = sess.rendered_frames;
+                    out.framebuffer_grant_id = sess.framebuffer_grant_id;
                     out.status = 0;
                     out.active_sessions = state.active_count();
                     0
@@ -422,6 +382,9 @@ pub extern "C" fn awe_ipc_dispatch(
                 },
                 "",
             );
+            sess.rendered_frames = sess.rendered_frames.saturating_add(1);
+            out.rendered_frames = sess.rendered_frames;
+            out.framebuffer_grant_id = sess.framebuffer_grant_id;
             out.status = 0;
             out.active_sessions = state.active_count();
             0
@@ -445,6 +408,32 @@ pub extern "C" fn awe_ipc_dispatch(
             out.status = 0;
             out.active_sessions = state.active_count();
             0
+        }
+        x if x == AweIpcOp::BindFramebuffer as u32 => {
+            let sid = r.session_id as usize;
+            let Some(Some(sess)) = state.sessions.get_mut(sid) else {
+                return -5;
+            };
+            if sess.owner_domain_id != r.owner_domain_id {
+                return -6;
+            }
+            let grant_id = r.framebuffer_grant_id();
+            if grant_id != 0 {
+                let target_va = AWE_SHARED_SURFACE_BASE_VA + (sid as u64) * 0x0020_0000;
+                let _ = sys_grant_map_v83(grant_id, target_va, GRANT_RIGHT_READ | GRANT_RIGHT_WRITE);
+                sess.framebuffer_grant_id = grant_id;
+            }
+            out.framebuffer_grant_id = sess.framebuffer_grant_id;
+            out.status = 0;
+            out.active_sessions = state.active_count();
+            0
+        }
+        x if x == AweIpcOp::SubmitAudio as u32 => {
+            let rc = sys_audio_submit(r.framebuffer_grant_id(), r.event_code as u64, 0);
+            out.audio_active = if rc >= 0 { 1 } else { 0 };
+            out.status = if rc >= 0 { 0 } else { rc as i32 };
+            out.active_sessions = state.active_count();
+            out.status
         }
         _ => -10,
     }
@@ -473,9 +462,8 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
 
     d.module_id = ADM_ID_AWE;
     d.driver_rev = 1;
-    let name = b"awe.adm\0";
-    let n = name.len().min(d.driver_name.len());
-    d.driver_name[..n].copy_from_slice(&name[..n]);
+    let n = AWE_SERVICE_NAME_BYTES.len().min(d.driver_name.len());
+    d.driver_name[..n].copy_from_slice(&AWE_SERVICE_NAME_BYTES[..n]);
 
     let console_cap = d.console_cap.handle;
     let root_store = TrustedRootStore::with_system_roots();
@@ -494,10 +482,10 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
 
     d.status_flags = 0x1; // initialized
     if d.net_dispatch.is_some() {
-        d.status_flags |= 0x2; // netstack.adm bound
+        d.status_flags |= 0x2; // netstack.adm (212) bound
     }
     if d.gdi_dispatch.is_some() {
-        d.status_flags |= 0x4; // asutra_gpu.adm bound
+        d.status_flags |= 0x4; // asutra_gpu.adm (217) bound
     }
     if d.input_poll_fn.is_some() {
         d.status_flags |= 0x8; // hybrid_input bound
@@ -506,9 +494,12 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
     console_line(
         console_cap,
         &format!(
-            "[ADM:awe] v1.0 initialized (id={} net={} gdi={} input={} roots={} pool={}B)",
+            "[ADM:{}] v1.0 initialized (id={} net({})={} gdi({})={} input={} roots={} pool={}B)",
+            AWE_SERVICE_NAME,
             ADM_ID_AWE,
+            ADM_ID_NETSTACK,
             d.net_dispatch.is_some(),
+            ADM_ID_ASUTRA_GPU,
             d.gdi_dispatch.is_some(),
             d.input_poll_fn.is_some(),
             state.root_ca_count,
@@ -540,7 +531,10 @@ pub extern "C" fn module_unload(ctx: *mut DriverContext) -> i64 {
     {
         let d = unsafe { &mut *ctx };
         d.status_flags = 0;
-        console_line(d.console_cap.handle, "[ADM:awe] module_unload() completed; sessions & pool reset.");
+        console_line(
+            d.console_cap.handle,
+            "[ADM:web.engine.awe] module_unload() completed; sessions & pool reset.",
+        );
     }
     ALLOC.reset();
     0

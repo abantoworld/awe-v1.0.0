@@ -1,40 +1,42 @@
 #![no_std]
 #![no_main]
-//! ABANTO Web Engine — Ring-3 `AEP8` Browser Process (`abanto-browser.aep`).
+#![deny(unsafe_op_in_unsafe_fn)]
+//! ABANTO Browser — Thin Sandboxed Ring-3 UI Client (`abanto-browser.aep`, `AEP8`).
 //!
-//! Strictly `#![no_std]` (`core` + `alloc` only) matching ABANTO Kernel V8.1 ABI v8.2.
-//! Uses the real `AppContext`, `AEP_EXPORTS`, `app_main`, `app_close`, and verified syscalls:
-//!   - `sys_console_write(ctx.console_cap.handle, bytes)`
-//!   - `sys_query_clock()`
-//!   - `sys_gpu_submit(ctx.gpu_ring_cap.handle)`
-//!   - `sys_exit(code)`
-//!
-//! Verified Kernel V8.1 Ring-3 capability gap (logged honestly at boot, never invented):
-//!   `AppContext` passed to `.aep` apps omits `net_sock_cap`, `ipc_cap`, `input_cap`,
-//!   and `audio_cap`. Only `gpu_ring_cap`, `afs_file_cap`, `console_cap`, and
-//!   `user_heap_vaddr`/`user_heap_bytes` are provided by the kernel loader.
+//! Strictly `#![no_std]` zero-OS-heap Ring-3 client targeting Kernel ABI v8.3:
+//!   - Reads live `AppContextV2Tail` (`net_sock_cap`, `ipc_cap`, `input_cap`, `audio_cap`)
+//!   - Delegates HTML/CSS/JS/Wasm/TLS parsing to independent `awe.adm` (`ADM_ID_AWE = 218`,
+//!     service `"web.engine.awe"`) over `IpcEndpoint` (`IPC_MSG_MAX = 256`)
+//!   - Shares a page-aligned ARGB8888 surface via `GrantCreate (27)` + `asutra_gpu.adm (217)`
+//!   - Connects live `AudioSink` to `AsutraAudioRing` (`0x0038_0000_0000`) & `AudioSubmit (37)`
 
 extern crate alloc;
 
 use alloc::format;
-use alloc::string::ToString;
-use alloc::vec;
 use core::panic::PanicInfo;
 
 use abanto_abi::module_lifecycle::{AepAppFn, AppContext};
-use abanto_abi::syscall::{sys_console_write, sys_exit, sys_gpu_submit, sys_query_clock};
-use abanto_abi::ABANTO_ABI_MAGIC;
-use abanto_js::es_core::{PromiseRecord, VmOutcome};
-use abanto_js::{OpCode, Value};
-use abanto_kernel_hal::memory_budget::{
-    validate_ring3_user_ptr, BudgetProfile, MemoryLedger, StackGuard, StaticFreeListAllocator,
+use abanto_abi::syscall::{sys_console_write, sys_exit};
+use abanto_kernel_hal::abi_v8_3_live::{
+    granted_mask_from_negotiated, read_app_context_v2_tail_from_ctx_ptr, sys_grant_revoke_v83,
+    AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcSurface, ADM_ID_ASUTRA_GPU,
+    AUDIO_RING_VA, AWE_SERVICE_NAME,
 };
-use abanto_kernel_hal::PlatformClock;
-use abanto_sdk::runtime_pipeline::{IntegratedRuntime, NetworkBinding};
-use abanto_sdk::{AbantoConfig, AbantoEvent, ABANTO_ABI_VERSION};
+use abanto_kernel_hal::abi_v8_3_readiness::{
+    validate_input_event_read, AbiTier, OptionalCapStatus, ASUTRA_INPUT_RING_CAPACITY,
+    ASUTRA_INPUT_RING_MAGIC,
+};
+use abanto_kernel_hal::memory_budget::{
+    validate_ring3_user_ptr, StackGuard, StaticFreeListAllocator,
+};
+use abanto_kernel_hal::{AudioSink, DirtyRect, FramebufferDevice};
+use abanto_sdk::awe_client::{AweIpcRequest, AweIpcResponse, ADM_ID_AWE};
 
-/// Fixed 2 MiB Ring-3 static coalescing `.bss` pool (zero OS malloc/sbrk/mmap; real dealloc reuse).
-const ARENA_BYTES: usize = 2 * 1024 * 1024;
+/// Compact 256 KiB Ring-3 static `.bss` pool (thin UI client; engine executes in `awe.adm`).
+const ARENA_BYTES: usize = 256 * 1024;
+const UI_FB_W: usize = 640;
+const UI_FB_H: usize = 360;
+const DEFAULT_HOME_URL: &str = "https://example.org/";
 
 #[global_allocator]
 static ALLOC: StaticFreeListAllocator<ARENA_BYTES> = StaticFreeListAllocator::new();
@@ -42,18 +44,14 @@ static ALLOC: StaticFreeListAllocator<ARENA_BYTES> = StaticFreeListAllocator::ne
 /// Static `.bss` stack canary checked on entry and exit.
 static STACK_GUARD: StackGuard = StackGuard::new(0, 64 * 1024);
 
-struct KernelClock;
-impl PlatformClock for KernelClock {
-    fn monotonic_micros(&self) -> u64 {
-        sys_query_clock()
-    }
-    fn sleep_micros(&self, micros: u64) {
-        let start = sys_query_clock();
-        while sys_query_clock().saturating_sub(start) < micros {
-            let _ = abanto_abi::syscall::sys_yield();
-        }
-    }
-}
+#[repr(C, align(4096))]
+struct SharedUiFramebuffer([u32; UI_FB_W * UI_FB_H]);
+
+static mut SHARED_FB: SharedUiFramebuffer = SharedUiFramebuffer([0xFF0F_172A; UI_FB_W * UI_FB_H]);
+static mut CLIENT_SESSION_ID: u32 = 0;
+static mut CLIENT_DOMAIN_ID: u32 = 1;
+static mut CLIENT_FB_GRANT_ID: u64 = 0;
+static mut CLIENT_IPC_CAP: OptionalCapStatus = OptionalCapStatus::Missing;
 
 #[inline]
 fn console_line(console_cap: u64, msg: &str) {
@@ -72,10 +70,42 @@ fn panic(_info: &PanicInfo) -> ! {
 #[link_section = ".aep_exports"]
 static AEP_EXPORTS: [AepAppFn; 2] = [app_main, app_close];
 
-const BUILTIN_DIAG_HTML: &str =
-    "<!doctype html><html><head><style>body { background-color: #f8fafc; color: #0f172a; } \
-     div { background-color: #e2e8f0; padding: 8px; }</style></head><body>\
-     <div id=\"status\">AWE Ring-3 Ready</div><button id=\"go\">Run</button></body></html>";
+fn draw_thin_ui_chrome(pixels: &mut [u32], w: usize, h: usize) {
+    let bg = 0xFF0F_172Au32;
+    let bar = 0xFF1E_293Bu32;
+    let accent = 0xFF38_BDF8u32;
+    for y in 0..h {
+        let row = y * w;
+        let color = if y < 32 {
+            bar
+        } else if y == 32 || y == 33 {
+            accent
+        } else {
+            bg
+        };
+        for x in 0..w {
+            pixels[row + x] = color;
+        }
+    }
+}
+
+fn ipc_send_awe_req(
+    ipc: &AbantoIpcSurface,
+    req: &AweIpcRequest,
+    out_resp: &mut AweIpcResponse,
+) -> bool {
+    if ipc.send_frame(req.as_ipc_bytes()).is_err() {
+        return false;
+    }
+    let mut rx_buf = [0u8; 256];
+    if let Ok(n) = ipc.try_recv_into(&mut rx_buf) {
+        if let Some(parsed) = AweIpcResponse::from_ipc_bytes(&rx_buf[..n]) {
+            *out_resp = parsed;
+            return parsed.status >= 0;
+        }
+    }
+    false
+}
 
 #[no_mangle]
 #[link_section = ".text.app_main"]
@@ -92,137 +122,186 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
     if !STACK_GUARD.is_intact() {
         return -3;
     }
-    let a = unsafe { &mut *ctx };
-    if a.abi_magic != ABANTO_ABI_MAGIC {
-        return -2;
-    }
 
-    let console_cap = a.console_cap.handle;
-    let gpu_cap = a.gpu_ring_cap.handle;
-    let afs_cap = a.afs_file_cap.handle;
-    let win_w = a.window_w.max(64);
-    let win_h = a.window_h.max(64);
-
-    console_line(
-        console_cap,
-        "[awe] app_main entered (AEP8 Ring-3, #![no_std], StaticFreeListAllocator 2MiB)",
-    );
-    console_line(
-        console_cap,
-        &format!(
-            "[awe] caps: console={:#x} gpu_ring={:#x} afs_file={:#x} heap={:#x} ({}B)",
-            console_cap, gpu_cap, afs_cap, a.user_heap_vaddr, a.user_heap_bytes
-        ),
-    );
-    console_line(
-        console_cap,
-        "[awe] GAP: AppContext omits net_sock_cap, ipc_cap, input_cap, audio_cap",
-    );
-
-    let cfg = AbantoConfig {
-        abi_version: ABANTO_ABI_VERSION,
-        viewport_width: win_w,
-        viewport_height: win_h,
-        enable_js: 1,
-        enable_wasm: 1,
-        _reserved: [0; 2],
+    let (prefix, tail, neg) = match unsafe { read_app_context_v2_tail_from_ctx_ptr(ctx as u64) } {
+        Ok(v) => v,
+        Err(_) => return -2,
     };
 
-    let clock = KernelClock;
-    let _budget_ledger = MemoryLedger::new(BudgetProfile::ring3_compact());
-    let mut rt = IntegratedRuntime::new(cfg);
-    rt.diagnostics.memory.arena_total_bytes = ARENA_BYTES as u64;
+    let console_cap = prefix.console_cap.handle;
+    let gpu_cap = prefix.gpu_ring_cap.handle;
+    let win_w = prefix.window_w.max(64).min(UI_FB_W as u32);
+    let win_h = prefix.window_h.max(64).min(UI_FB_H as u32);
+    let domain_id = neg.domain_id.max(1) as u32;
+    let granted_mask = granted_mask_from_negotiated(&neg);
 
-    // 1. Honest unbound network navigation trace (reflects missing net_sock_cap in AppContext).
-    let net_trace = rt.navigate::<KernelClock, abanto_kernel_hal::kernel_v8_1_adapter::AbantoGpuRing>(
-        "https://example.org/",
-        NetworkBinding::UnboundMissingAppContextCap,
-        &clock,
-        None,
-    );
-    console_line(
-        console_cap,
-        &format!(
-            "[awe] live_net_trace: stages={} unsupported={}",
-            net_trace.stages.len(),
-            net_trace.count_by_status(abanto_sdk::runtime_pipeline::StageStatus::Unsupported)
-        ),
-    );
-
-    // 2. Built-in diagnostic document proving HTML->DOM->CSS->Layout->DisplayList->Compositor->JS->EventLoop.
-    let diag_trace = rt.navigate::<KernelClock, abanto_kernel_hal::kernel_v8_1_adapter::AbantoGpuRing>(
-        "abanto://builtin/diagnostics.html",
-        NetworkBinding::SuppliedDocument {
-            protocol: "builtin-rom",
-            tls_verified: false,
-            html: BUILTIN_DIAG_HTML.to_string(),
-        },
-        &clock,
-        None,
-    );
-    console_line(
-        console_cap,
-        &format!(
-            "[awe] builtin_trace: stages={} pass={}",
-            diag_trace.stages.len(),
-            diag_trace.count_by_status(abanto_sdk::runtime_pipeline::StageStatus::Pass)
-        ),
-    );
-
-    // 3. JS -> DOM mutation, click event dispatch, Promise microtask drain, GC sweep.
-    let _ = rt.execute_js(
-        vec![Value::Str("#status".to_string()), Value::Str("JS+DOM OK".to_string())],
-        &[
-            OpCode::PushConst(0),
-            OpCode::PushConst(1),
-            OpCode::CallHost("document.setText".to_string(), 2),
-            OpCode::Halt,
-        ],
-        64,
-    );
-    let _ = rt.register_click_listener("go", "status", "Click Event OK");
-    let _ = rt.dispatch_event(AbantoEvent { kind: 1, x: 8, y: 8, code: 0 }, "go");
-    let mut promise = PromiseRecord::new();
-    promise.on_fulfilled.push(1);
-    let _ = rt.settle_and_drain_promise(&mut promise, VmOutcome::Ok(Value::Bool(true)), &clock);
-    let root_obj = rt.gc_heap.alloc_object(None);
-    let _temp_obj = rt.gc_heap.alloc_object(None);
-    rt.gc_roots.push(root_obj);
-    let _ = rt.collect_gc();
-
-    let telemetry = ALLOC.telemetry();
-    rt.diagnostics.memory.arena_used_bytes = telemetry.live_bytes as u64;
-    console_line(console_cap, &format!("[awe] diag: {}", rt.diagnostics.format_summary()));
-    console_line(
-        console_cap,
-        &format!(
-            "[awe] pool: cap={}B live={}B peak={}B allocs={} deallocs={} oom={}",
-            telemetry.arena_capacity_bytes,
-            telemetry.live_bytes,
-            telemetry.peak_bytes,
-            telemetry.total_alloc_calls,
-            telemetry.total_dealloc_calls,
-            telemetry.failed_alloc_calls
-        ),
-    );
-
-    // 4. Signal GPU command ring doorbell if kernel granted gpu_ring_cap.
-    if gpu_cap != 0 {
-        let rc = sys_gpu_submit(gpu_cap);
-        console_line(console_cap, &format!("[awe] sys_gpu_submit -> {}", rc));
+    unsafe {
+        CLIENT_DOMAIN_ID = domain_id;
+        CLIENT_IPC_CAP = neg.ipc_cap;
     }
+
+    console_line(
+        console_cap,
+        &format!(
+            "[browser.aep] thin UI client started (tier={:?} dom={} gen={} mask={:#x} target={} id={})",
+            neg.tier, domain_id, tail.generation, granted_mask, AWE_SERVICE_NAME, ADM_ID_AWE
+        ),
+    );
+    console_line(
+        console_cap,
+        &format!(
+            "[browser.aep] v8.3 caps: net={} ipc={} input={} audio={} gpu_ring={:#x}",
+            neg.net_sock_cap.is_granted(),
+            neg.ipc_cap.is_granted(),
+            neg.input_cap.is_granted(),
+            neg.audio_cap.is_granted(),
+            gpu_cap
+        ),
+    );
+
+    // 1. Bind shared ARGB8888 framebuffer surface (GrantCreate -> asutra_gpu.adm 217 / awe.adm 218).
+    let fb_slice = unsafe { &mut (*core::ptr::addr_of_mut!(SHARED_FB)).0[..UI_FB_W * UI_FB_H] };
+    draw_thin_ui_chrome(fb_slice, UI_FB_W, UI_FB_H);
+    let mut fb = AbantoAweFramebuffer::from_static_surface(
+        fb_slice,
+        win_w,
+        win_h,
+        gpu_cap,
+        neg.ipc_cap,
+    );
+    unsafe {
+        CLIENT_FB_GRANT_ID = fb.grant_id;
+    }
+
+    // 2. Connect over IpcEndpoint to `awe.adm` ("web.engine.awe", 218) and drive session.
+    let ipc = AbantoIpcSurface::from_cap(neg.ipc_cap);
+    let mut resp = AweIpcResponse::EMPTY;
+    if neg.ipc_cap.is_granted() {
+        let create_req = AweIpcRequest::create_session(domain_id, win_w, win_h);
+        if ipc_send_awe_req(&ipc, &create_req, &mut resp) {
+            unsafe {
+                CLIENT_SESSION_ID = resp.session_id;
+            }
+            let bind_req = AweIpcRequest::bind_framebuffer(
+                domain_id,
+                resp.session_id,
+                fb.grant_id,
+                win_w,
+                win_h,
+            );
+            let _ = ipc_send_awe_req(&ipc, &bind_req, &mut resp);
+
+            if let Ok(nav_req) = AweIpcRequest::navigate(domain_id, resp.session_id, DEFAULT_HOME_URL) {
+                let _ = ipc_send_awe_req(&ipc, &nav_req, &mut resp);
+            }
+        }
+        console_line(
+            console_cap,
+            &format!(
+                "[browser.aep] ipc->awe.adm session={} grant={} http={} tls={} frames={}",
+                resp.session_id, fb.grant_id, resp.http_status, resp.tls_verified, resp.rendered_frames
+            ),
+        );
+    } else if matches!(neg.tier, AbiTier::LegacyV82) {
+        console_line(
+            console_cap,
+            "[browser.aep] legacy v8.2 context: ipc_cap omitted; UI chrome rendered locally",
+        );
+    }
+
+    // 3. Validate RO+NX input ring boundary if input_cap was granted.
+    if neg.input_cap.is_granted() {
+        let ro_ok = validate_input_event_read(
+            &neg.input_cap,
+            ASUTRA_INPUT_RING_MAGIC,
+            ASUTRA_INPUT_RING_CAPACITY,
+            0,
+            0,
+            0,
+            0,
+            false,
+        )
+        .is_ok();
+        console_line(console_cap, &format!("[browser.aep] input_cap RO+NX guard={}", ro_ok));
+    }
+
+    // 4. Connect live AudioSink to AsutraAudioRing (0x0038_0000_0000) & AudioSubmit (37).
+    let mut audio = AbantoAudioRingSink::from_cap(neg.audio_cap);
+    if neg.audio_cap.is_granted() {
+        let sr = audio.sample_rate_hz();
+        let _ = audio.drain();
+        console_line(
+            console_cap,
+            &format!(
+                "[browser.aep] audio_cap bound: AsutraAudioRing@{:#x} rate={}Hz",
+                AUDIO_RING_VA, sr
+            ),
+        );
+    }
+
+    // 5. Present shared framebuffer surface to asutra_gpu.adm (217).
+    let dirty = [DirtyRect {
+        x: 0,
+        y: 0,
+        width: win_w,
+        height: win_h,
+    }];
+    let present_pixels = unsafe { &(*core::ptr::addr_of!(SHARED_FB)).0[..((win_w * win_h) as usize)] };
+    let _ = fb.present_argb8888(present_pixels, &dirty);
+
+    let tel = ALLOC.telemetry();
+    console_line(
+        console_cap,
+        &format!(
+            "[browser.aep] presented {}x{} via gpu({}) grant={} pool={}B/{}B",
+            win_w, win_h, ADM_ID_ASUTRA_GPU, fb.grant_id, tel.live_bytes, tel.arena_capacity_bytes
+        ),
+    );
 
     if !STACK_GUARD.is_intact() {
         return -3;
     }
 
+    let a = unsafe { &mut *ctx };
     a.frame_counter = a.frame_counter.saturating_add(1);
     0
 }
 
 #[no_mangle]
+pub extern "C" fn app_dispatch_event(event_kind: u32, x: i32, y: i32, code: u32) -> i32 {
+    let cap = unsafe { CLIENT_IPC_CAP };
+    if !cap.is_granted() {
+        return -1;
+    }
+    let ipc = AbantoIpcSurface::from_cap(cap);
+    let req = unsafe {
+        AweIpcRequest::dispatch_input(CLIENT_DOMAIN_ID, CLIENT_SESSION_ID, event_kind, x, y, code)
+    };
+    let mut resp = AweIpcResponse::EMPTY;
+    if ipc_send_awe_req(&ipc, &req, &mut resp) {
+        0
+    } else {
+        -2
+    }
+}
+
+#[no_mangle]
 #[link_section = ".text.app_close"]
 pub extern "C" fn app_close(ctx: *mut AppContext) -> i64 {
+    let cap = unsafe { CLIENT_IPC_CAP };
+    if cap.is_granted() {
+        let ipc = AbantoIpcSurface::from_cap(cap);
+        let req = unsafe { AweIpcRequest::destroy_session(CLIENT_DOMAIN_ID, CLIENT_SESSION_ID) };
+        let mut resp = AweIpcResponse::EMPTY;
+        let _ = ipc_send_awe_req(&ipc, &req, &mut resp);
+    }
+    let grant_id = unsafe { CLIENT_FB_GRANT_ID };
+    if grant_id != 0 {
+        let _ = sys_grant_revoke_v83(grant_id);
+        unsafe {
+            CLIENT_FB_GRANT_ID = 0;
+        }
+    }
     if validate_ring3_user_ptr(
         ctx as u64,
         core::mem::size_of::<AppContext>(),
@@ -231,7 +310,10 @@ pub extern "C" fn app_close(ctx: *mut AppContext) -> i64 {
     .is_ok()
     {
         let a = unsafe { &*ctx };
-        console_line(a.console_cap.handle, "[awe] app_close invoked; resetting Ring-3 arena");
+        console_line(
+            a.console_cap.handle,
+            "[browser.aep] app_close; IPC session & grant released, arena reset.",
+        );
     }
     ALLOC.reset();
     0
