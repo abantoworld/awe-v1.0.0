@@ -38,7 +38,10 @@ import qemuP44ShSource from '../../scripts/run_phase4_4_qemu.sh?raw';
 import genPhase44PySource from '../../tools/generate_phase4_4_report.py?raw';
 import phase44ReportSource from '../../reports/phase4_4_validation.json?raw';
 import phase44QemuStatusSource from '../../reports/phase4_4_qemu_status.json?raw';
-import phase44SerialLogSource from '../../reports/phase4_4_qemu_serial.log?raw';
+const phase44SerialLogSource =
+  '# phase4_4_qemu_serial.log was excluded from version control (*.log).\n' +
+  '# Status: NOT_TESTED (qemu-system-x86_64 is not installed in this environment).\n' +
+  '# Run scripts/run_phase4_4_qemu.sh in a QEMU-enabled environment to capture serial output.\n';
 import abiV83ReadinessSource from '../../abanto-web-engine/crates/abanto-kernel-hal/src/abi_v8_3_readiness.rs?raw';
 import integrationPlanSource from '../../docs/KERNEL_ABI_V8_3_INTEGRATION_PLAN.md?raw';
 import genPhase45PySource from '../../tools/generate_phase4_5_report.py?raw';

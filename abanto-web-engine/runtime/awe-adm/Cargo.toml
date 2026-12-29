@@ -1,0 +1,26 @@
+[package]
+name = "awe-adm"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace]
+
+[[bin]]
+name = "awe-adm"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+abanto-abi = { path = "../../../abanto-kernel-v8.1/abanto-kernel-v8.0/crates/abanto-abi" }
+abanto-kernel-hal = { path = "../../crates/abanto-kernel-hal", features = ["abanto-kernel-v8-1"] }
+abanto-net = { path = "../../crates/abanto-net" }
+abanto-sdk = { path = "../../crates/abanto-sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = false
+panic = "abort"
+debug = false
+strip = false

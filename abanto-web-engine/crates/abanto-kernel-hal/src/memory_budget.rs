@@ -204,7 +204,7 @@ impl BudgetProfile {
                 128 * 1024, // JsVm
                 256 * 1024, // JsGc
                 192 * 1024, // LayoutEngine
-                384 * 1024, // DisplayList
+                320 * 1024, // DisplayList (adjusted -64 KiB so sum == 2 MiB exact)
                 256 * 1024, // ImageDecoder
                 128 * 1024, // Networking
                 256 * 1024, // WasmRuntime (max 4 x 64 KiB pages)
