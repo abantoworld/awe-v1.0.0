@@ -1,0 +1,569 @@
+{
+  "phase": "4.5",
+  "title": "Kernel ABI v8.3 Integration Readiness",
+  "generated_at_utc": "2026-12-29T06:26:15.109594+00:00",
+  "acceptance_breakdown": {
+    "rfc_review": {
+      "status": "PASS",
+      "detail": "AppContextV2Tail (232B @ offset 280), net_sock_cap mapping, Ring-3 IPC/input safety guards, and Audio PCM RFC v8.3 reviewed against read-only Kernel V8.1 source."
+    },
+    "host_side_abi_tests": {
+      "status": "PASS",
+      "detail": "55/55 workspace Rust tests pass (incl. 12 abanto-kernel-hal ABI/compatibility tests with abanto-abi v8.2 binary layout match) and x86_64-unknown-none compiles cleanly."
+    },
+    "upstream_kernel_v8_3_impl": {
+      "status": "UNSUPPORTED",
+      "detail": "Kernel V8.1 repository is kept read-only; upstream abanto-abi/adm_mgr/domain.rs does not yet implement AppContextV2Tail, persistent .aep domains, per-domain IPC/input rings, or AudioSubmit (37)."
+    },
+    "qemu_runtime": {
+      "status": "NOT_TESTED",
+      "detail": "qemu-system-x86_64 is not installed in this environment"
+    },
+    "real_browser_execution": {
+      "status": "UNSUPPORTED",
+      "detail": "DNS/HTTPS, interactive RO input, and audio PCM are blocked in Ring-3 .aep until upstream Kernel V8.3 lands and boots under QEMU."
+    }
+  },
+  "preservation": {
+    "preserved_crates": 11,
+    "kernel_repo_read_only": true,
+    "aep8_binary_status": "FAIL",
+    "cargo_check_no_std_exit": 0,
+    "cargo_check_kernel_v8_1_exit": 0,
+    "cargo_test_with_kernel_v8_1_exit": 0,
+    "native_rust_tests": {
+      "total_passed": 55,
+      "total_failed": 0,
+      "crate_count": 11,
+      "per_crate": [
+        {
+          "crate": "abanto-css",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::resolves_specificity_and_vars",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-html",
+          "passed": 6,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::parses_dom_and_raw_style_and_script",
+              "status": "ok"
+            },
+            {
+              "name": "tests::dom_traversal_mutation_selector_and_serialization",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tokenizer_handles_attrs_entities_comments_and_doctype",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_implicit_structure_and_p_autoclosing",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_table_implicit_tbody_and_foster_parenting",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_adoption_agency_formatting_recovery",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-js",
+          "passed": 4,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "es2023_runtime::tests::class_inheritance_async_exceptions_and_dom_bridge",
+              "status": "ok"
+            },
+            {
+              "name": "es2023_runtime::tests::gc_cycle_guard_closure_shadowing_and_circular_modules",
+              "status": "ok"
+            },
+            {
+              "name": "es_core::tests::gc_prototype_promise_and_module_graph",
+              "status": "ok"
+            },
+            {
+              "name": "tests::vm_arithmetic_and_lexer",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-kernel-hal",
+          "passed": 12,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "abi_v8_3_readiness::tests::app_context_v2_tail_full_negotiation_and_missing_optional_caps",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::app_context_v2_layout_and_alignment_invariants",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::invalid_structure_sizes_and_versions_are_rejected",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::invalid_capability_handles_ownership_and_revocation",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::legacy_app_context_v82_negotiates_cleanly_without_tail",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::malformed_ipc_input_and_audio_bounds_checks",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::upstream_v8_1_app_context_binary_match",
+              "status": "ok"
+            },
+            {
+              "name": "kernel_v8_1_adapter::aep8_loader_abi_tests::kernel_aep8_header_accepts_valid_and_rejects_tamper_and_oob",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::fixed_collections_enforce_bounds_without_heap",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::static_allocator_reuses_coalesces_and_recovers_from_oom",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::ring3_guards_and_ledger_enforce_security_and_budgets",
+              "status": "ok"
+            },
+            {
+              "name": "tests::hal_error_equality",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-layout",
+          "passed": 2,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "grid_pos::tests::grid_tracks_positioning_and_media_queries",
+              "status": "ok"
+            },
+            {
+              "name": "tests::computes_flex_row_and_hit_tests",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-media",
+          "passed": 4,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "audio_rfc_check::tests::audio_rfc_ring_wraparound_and_layout",
+              "status": "ok"
+            },
+            {
+              "name": "av_sync::tests::av_sync_decisions_and_codec_registry",
+              "status": "ok"
+            },
+            {
+              "name": "image_formats::tests::parses_gif_jpeg_and_svg_dimensions",
+              "status": "ok"
+            },
+            {
+              "name": "tests::validates_drm_gate_and_crc",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-net",
+          "passed": 15,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "crypto_pk::tests::chacha20_poly1305_rfc8439_and_aes128_gcm_roundtrip",
+              "status": "ok"
+            },
+            {
+              "name": "crypto_pk::tests::sha384_and_sha512_fips_vectors",
+              "status": "ok"
+            },
+            {
+              "name": "dns::tests::builds_and_parses_dns_query",
+              "status": "ok"
+            },
+            {
+              "name": "http::tests::parses_http_response_and_relative_urls",
+              "status": "ok"
+            },
+            {
+              "name": "inflate::tests::decompresses_stored_deflate_and_gzip",
+              "status": "ok"
+            },
+            {
+              "name": "phase3_net::tests::der_redirect_hpack_and_inflate_stored",
+              "status": "ok"
+            },
+            {
+              "name": "tests::roundtrips_http2_quic_ws_and_cookies",
+              "status": "ok"
+            },
+            {
+              "name": "tls13::tests::tls13_connection_instantiation_and_record_crypto",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::hmac_sha256_rfc4231_and_hkdf_rfc5869_vectors",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::protocol_boundaries_and_malformed_inputs",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::sha256_fips_180_4_multiple_boundaries",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::sha256_fips_vector_hpack_quic_and_gzip",
+              "status": "ok"
+            },
+            {
+              "name": "crypto_pk::tests::hkdf_expand_rfc5869_and_x25519_rfc7748",
+              "status": "ok"
+            },
+            {
+              "name": "x509::tests::wildcard_hostname_matching_rules",
+              "status": "ok"
+            },
+            {
+              "name": "x509::tests::loads_real_system_root_cas_and_verifies_self_signatures",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-render",
+          "passed": 3,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::renders_fill_rect_and_blends_alpha",
+              "status": "ok"
+            },
+            {
+              "name": "compositor_v2::tests::viewport_culling_z_sort_and_dirty_tiles",
+              "status": "ok"
+            },
+            {
+              "name": "text_shaping::tests::segments_bengali_and_latin_runs",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-runtime",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::microtasks_and_storage_isolation",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-sdk",
+          "passed": 6,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "runtime_pipeline::tests::end_to_end_12_stage_render_and_gpu_present",
+              "status": "ok"
+            },
+            {
+              "name": "browser_shell::tests::multi_tab_shell_navigation_history_and_events",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::navigation_trace_honestly_reports_unbound_ring3_network",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::js_dom_mutation_and_event_dispatch_and_isolation",
+              "status": "ok"
+            },
+            {
+              "name": "tests::end_to_end_html_css_layout_render_abi",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::promise_microtask_drain_timeout_and_gc_diagnostics",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-wasm",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::executes_i32_add_and_mem_roundtrip",
+              "status": "ok"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "app_context_v2_tail_review": {
+    "rfc_doc": "docs/KERNEL_CAPABILITY_INTEGRATION_RFC.md",
+    "legacy_struct_bytes": 280,
+    "tail_offset_bytes": 280,
+    "tail_struct_bytes": 232,
+    "total_context_bytes": 512,
+    "context_page_bytes": 4096,
+    "alignment_bytes": 8,
+    "magic_v2": "0x3256_5045_4154_4E41 (ANTAEPV2)",
+    "checks": [
+      {
+        "aspect": "Layout & alignment (AppContext 0..280 + AppContextV2Tail 280..512)",
+        "status": "PASS",
+        "evidence": "Verified in Rust #[repr(C)] + abanto-abi::module_lifecycle::AppContext size/align equality test (280 + 232 = 512 <= 4096, align 8, zero padding holes)."
+      },
+      {
+        "aspect": "ABI version negotiation & bounds validation",
+        "status": "PASS",
+        "evidence": "negotiate_app_context checks ABANTO_ABI_MAGIC, optional 0-magic LegacyV82 fallback, ANTAEPV2 magic, abi_major==8/minor>=3, tail_size>=232, total_context_bytes<=4096."
+      },
+      {
+        "aspect": "Kernel page zero-fill prerequisite on v8.2 adm_mgr.rs:1596",
+        "status": "PARTIAL",
+        "evidence": "adm_mgr.rs writes 280B via write_volatile without explicit zeroing of bytes 280..4096; v8.3 must zero full 4 KiB ctx_phys before writing context."
+      },
+      {
+        "aspect": "Capability ownership, lifetime & generation revocation",
+        "status": "PASS",
+        "evidence": "Each token stores owning domain_id + monotonic generation + non-zero PQC kernel_seal; generation bump or handle revocation fails with CapabilityRevoked."
+      },
+      {
+        "aspect": "Backward compatibility with legacy v8.2 AppContext",
+        "status": "PASS",
+        "evidence": "Legacy .aep binaries read offsets 0..280 untouched; v8.3 binaries gracefully degrade to LegacyV82 with missing optional capabilities when tail magic == 0."
+      }
+    ]
+  },
+  "net_sock_cap_mapping": {
+    "overall_status": "UNSUPPORTED",
+    "reason": "Kernel has NetSocketEndpoint (15) and netstack.adm, but blocks ADM_SANDBOX_SENTINEL at domain.rs:1607 and omits net_sock_cap from AppContext.",
+    "matrix": [
+      {
+        "capability": "DNS resolution (NetSocketOp::DnsResolve = 8)",
+        "kernel_support": "PARTIAL",
+        "browser_readiness": "UNSUPPORTED",
+        "source": "driver-netstack/src/main.rs:1914; dhcp_dns.rs",
+        "detail": "netstack.adm implements DoT/853 + UDP/53 + 32-entry LRU DNS cache; blocked for .aep by ADM_SANDBOX_SENTINEL."
+      },
+      {
+        "capability": "TCP socket creation (NetSocketOp::Open = 1, NetProto::Tcp = 2)",
+        "kernel_support": "PARTIAL",
+        "browser_readiness": "UNSUPPORTED",
+        "source": "driver-netstack/src/main.rs:1665; abanto-abi/src/net_socket.rs:31",
+        "detail": "32-slot NET_MAX_SOCKETS table works for DOMAINS[idx]; needs per-domain conduit_slot ownership checks so tabs cannot cross-read sockets."
+      },
+      {
+        "capability": "Connection lifecycle (Connect -> Send/Recv/Poll -> Close)",
+        "kernel_support": "PARTIAL",
+        "browser_readiness": "UNSUPPORTED",
+        "source": "driver-netstack/src/main.rs:1692-1912; domain.rs:1600-1695",
+        "detail": "Supports 3-way TFO+BBR, 16 KiB ADM_NET_DATA_MAX window, GrantCreate zero-copy, and FIN+zero_socket_secrets cleanup."
+      },
+      {
+        "capability": "TLS 1.3 transport & X.509 validation",
+        "kernel_support": "PARTIAL",
+        "browser_readiness": "PARTIAL",
+        "source": "driver-netstack/src/main.rs:734-762,1780; abanto-net/src/phase3_net.rs",
+        "detail": "CRITICAL FINDING: netstack.adm completes X25519+ML-KEM-768 ChaCha20-Poly1305 handshake but hashes Certificate/CertificateVerify without verifying X.509 CA chains. abanto-net must enforce X.509 validation."
+      },
+      {
+        "capability": "Permissions, ZeroTrust firewall & ADM_SANDBOX_SENTINEL",
+        "kernel_support": "UNSUPPORTED",
+        "browser_readiness": "UNSUPPORTED",
+        "source": "crates/abanto-kernel/src/proc/domain.rs:1607; firewall.rs",
+        "detail": "domain.rs:1607 returns PermissionDenied for ADM_SANDBOX_SENTINEL. Will NOT bypass; requires AEP_FLAG_PERSISTENT_DOMAIN or IPC proxy."
+      }
+    ]
+  },
+  "ipc_and_input_specs": [
+    {
+      "capability": "ipc_cap (CapabilityKind::IpcEndpoint = 5)",
+      "kernel_support": "PARTIAL",
+      "readiness_status": "PASS",
+      "source": "domain.rs:1099-1142; grant.rs:363",
+      "summary": "Per-cap seal validated on IpcSend(5)/IpcRecv(6), max 256B inline payload, canonical user pointer checks. Global IPC_MAILBOX needs per-domain endpoints in v8.3; large transfers use GrantCreate/DoorbellRing with grant_revoke_all_for_domain on exit/quarantine."
+    },
+    {
+      "capability": "input_cap (CapabilityKind::InputEventRing = 8)",
+      "kernel_support": "PARTIAL",
+      "readiness_status": "PASS",
+      "source": "abanto-abi/src/input_ring.rs:78; domain.rs:1042-1090",
+      "summary": "AsutraInputRing (4 KiB, 128 events) currently shares a mutable head cursor with asutra-gui. Must map RO+NX (never WRITE/InjectKeyEvent) per focused window with private consumer cursor or compositor IPC."
+    }
+  ],
+  "audio_abi_rfc": {
+    "rfc_doc": "docs/KERNEL_AUDIO_ABI_RFC.md",
+    "kernel_status": "UNSUPPORTED",
+    "spec_status": "PASS",
+    "summary": "Defines AudioPcmRing = 19, AUDIO_PCM_IO = 1<<20, SyscallNumber::AudioSubmit = 37, AsutraAudioRing (48 kHz / 44.1 kHz, mono/stereo, PCM_S16LE/F32LE, <=64 KiB cap, Doorbell/QueryClock A/V sync, quarantine zero-fill). Remains UNSUPPORTED until kernel implementation lands."
+  },
+  "compatibility_tests": {
+    "module": "abanto-web-engine/crates/abanto-kernel-hal/src/abi_v8_3_readiness.rs",
+    "status": "PASS",
+    "hal_tests": [
+      {
+        "name": "abi_v8_3_readiness::tests::app_context_v2_tail_full_negotiation_and_missing_optional_caps",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::app_context_v2_layout_and_alignment_invariants",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::invalid_structure_sizes_and_versions_are_rejected",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::invalid_capability_handles_ownership_and_revocation",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::legacy_app_context_v82_negotiates_cleanly_without_tail",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::malformed_ipc_input_and_audio_bounds_checks",
+        "status": "ok"
+      },
+      {
+        "name": "abi_v8_3_readiness::tests::upstream_v8_1_app_context_binary_match",
+        "status": "ok"
+      },
+      {
+        "name": "kernel_v8_1_adapter::aep8_loader_abi_tests::kernel_aep8_header_accepts_valid_and_rejects_tamper_and_oob",
+        "status": "ok"
+      },
+      {
+        "name": "memory_budget::tests::fixed_collections_enforce_bounds_without_heap",
+        "status": "ok"
+      },
+      {
+        "name": "memory_budget::tests::static_allocator_reuses_coalesces_and_recovers_from_oom",
+        "status": "ok"
+      },
+      {
+        "name": "memory_budget::tests::ring3_guards_and_ledger_enforce_security_and_budgets",
+        "status": "ok"
+      },
+      {
+        "name": "tests::hal_error_equality",
+        "status": "ok"
+      }
+    ],
+    "coverage_matrix": [
+      {
+        "scenario": "Legacy AppContext (v8.2 280B binary match)",
+        "status": "PASS"
+      },
+      {
+        "scenario": "AppContextV2Tail negotiation (v8.3 232B tail)",
+        "status": "PASS"
+      },
+      {
+        "scenario": "Invalid structure sizes & bad magic rejection",
+        "status": "PASS"
+      },
+      {
+        "scenario": "Invalid capability handles & forged kernel_seal",
+        "status": "PASS"
+      },
+      {
+        "scenario": "Missing optional capabilities (graceful Missing)",
+        "status": "PASS"
+      },
+      {
+        "scenario": "Capability generation & handle revocation",
+        "status": "PASS"
+      },
+      {
+        "scenario": "Malformed IPC pointers/bounds & writable input escalation",
+        "status": "PASS"
+      }
+    ]
+  },
+  "integration_plan": {
+    "doc": "docs/KERNEL_ABI_V8_3_INTEGRATION_PLAN.md",
+    "upstream_kernel_modified": false,
+    "stages": [
+      {
+        "stage": "Stage A \u2014 abanto-abi v8.3 Contract",
+        "owner": "Upstream Kernel",
+        "status": "UNSUPPORTED",
+        "items": [
+          "Add AppContextV2Tail at offset 280..512 preserving v8.2 AppContext",
+          "Add CapabilityKind::AudioPcmRing = 19 & AUDIO_PCM_IO = 1<<20",
+          "Add SyscallNumber::AudioSubmit = 37 & AsutraAudioRing"
+        ]
+      },
+      {
+        "stage": "Stage B \u2014 abanto-kernel Loader & Syscalls",
+        "owner": "Upstream Kernel",
+        "status": "UNSUPPORTED",
+        "items": [
+          "Zero 4 KiB ctx_phys page before writing AppContext / Tail",
+          "Support persistent DOMAINS[idx] for .aep browsers (resolve ADM_SANDBOX_SENTINEL)",
+          "Split RX / RO+NX / RW+NX sections & add per-domain IPC/RO input/AudioSubmit"
+        ]
+      },
+      {
+        "stage": "Stage C \u2014 Ring-3 Drivers & VFS Loader",
+        "owner": "Upstream Userspace",
+        "status": "UNSUPPORTED",
+        "items": [
+          "Raise abanto-os VFS staging limit above 32 KiB (abanto-browser.aep is 1.23 MB)",
+          "Add per-domain socket ownership & X.509 certificate verification in netstack.adm",
+          "Bind audio.adm to AsutraAudioRing & focus-gate input in asutra-gui"
+        ]
+      },
+      {
+        "stage": "Stage D \u2014 Web Engine & QEMU Boot Acceptance",
+        "owner": "ABANTO Web Engine",
+        "status": "NOT_TESTED",
+        "items": [
+          "Bind v8.3 AppContextV2Tail reader in AbantoKernelV81Hal",
+          "Run scripts/run_phase4_4_qemu.sh on host with qemu-system-x86_64 & Kernel V8.3 image",
+          "Verify live COM1 serial markers across all 9 browser execution stages"
+        ]
+      }
+    ]
+  }
+}

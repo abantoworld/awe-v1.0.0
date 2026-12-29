@@ -1,0 +1,15 @@
+[package]
+name = "abanto-kernel-hal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+abanto-kernel-v8-1 = ["dep:abanto-abi"]
+
+[dependencies]
+abanto-abi = { path = "../../../abanto-kernel-v8.1/abanto-kernel-v8.0/crates/abanto-abi", optional = true }

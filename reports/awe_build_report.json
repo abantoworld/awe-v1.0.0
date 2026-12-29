@@ -1,0 +1,20 @@
+{
+  "timestamp_utc": "2026-12-29T06:31:45.104085+00:00",
+  "git_commit": "v1.0.0-rc1-static-release",
+  "toolchain_version": "rustc 1.86.0-nightly (854f22563 2025-01-31)",
+  "target_architecture": "x86_64-unknown-none",
+  "command_executed": "python3 awe.py build",
+  "result": "PASS",
+  "known_limitations": [
+    "Kernel V8.1 missing live audio conduit (audio_cap); requires Kernel V8.3 AppContextV2Tail",
+    "Hardware video decode (VP9/AV1) requires DMA ring buffer mapping from host/kernel",
+    "DOM Arena compact profile bounds max elements at 4,096; deep SPAs require custom budget profile",
+    "Cloud container sandbox egress policy restricts direct external raw TCP/UDP sockets without proxy",
+    "HTTP/3 QUIC connection migration requires OS UDP multithreading not present in single-threaded Ring-3"
+  ],
+  "elf_binary": "/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
+  "aep_binary": "/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser.aep",
+  "target": "x86_64-unknown-none",
+  "build_status": "PASS",
+  "output_summary": "{\n  \"magic\": \"AEP8\",\n  \"version\": \"0x0800\",\n  \"app_id\": \"0x00a1\",\n  \"app_rev\": 1,\n  \"window_flags\": 1,\n  \"entry_offset\": \"0x0\",\n  \"exit_offset\": \"0xd0b\",\n  \"payload_size_bytes\": 2350392,\n  \"header_size_bytes\": 32,\n  \"total_size_bytes\": 2350424,\n  \"fnv1a_64\": \"0x1cd7dfb8810ae710\",\n  \"header_verified\": true,\n  \"init_size_bytes\": 2350392,\n  \"bss_size_bytes\": 0,\n  \"base_va\": \"0x0000000003000000\",\n  \"elf_path\": \"/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app\",\n  \"aep_path\": \"/app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser.aep\",\n  \"format\": \"AEP8-LEGACY-v1 (unencrypted flat PT_LOAD)\"\n}"
+}

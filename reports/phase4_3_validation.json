@@ -1,0 +1,628 @@
+{
+  "phase": "4.3",
+  "title": "Bootable Runtime & Browser Integration",
+  "generated_at_utc": "2026-12-29T06:26:12.514715+00:00",
+  "evidence_policy": "Strict factual evidence only. Unit tests, static compilation, and host curl HTTP 200 probes NEVER count as QEMU runtime execution or modern website compatibility.",
+  "toolchain": {
+    "rustc": "rustc 1.86.0-nightly (854f22563 2025-01-31)",
+    "cargo": "cargo 1.86.0-nightly (cecde95c1 2025-01-24)",
+    "target": "x86_64-unknown-none",
+    "relocation_model": "static",
+    "qemu_available": false
+  },
+  "workspace_preservation": {
+    "existing_crates_preserved": 11,
+    "kernel_repo_read_only": true,
+    "no_std_core_alloc_only": true,
+    "cargo_check_no_std_exit": 0,
+    "cargo_check_kernel_v8_1_exit": 0,
+    "cargo_test_exit": 0,
+    "native_rust_tests": {
+      "total_passed": 53,
+      "total_failed": 0,
+      "crate_count": 11,
+      "per_crate": [
+        {
+          "crate": "abanto-css",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::resolves_specificity_and_vars",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-html",
+          "passed": 6,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::parses_dom_and_raw_style_and_script",
+              "status": "ok"
+            },
+            {
+              "name": "tests::dom_traversal_mutation_selector_and_serialization",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tokenizer_handles_attrs_entities_comments_and_doctype",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_implicit_structure_and_p_autoclosing",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_adoption_agency_formatting_recovery",
+              "status": "ok"
+            },
+            {
+              "name": "tests::tree_builder_table_implicit_tbody_and_foster_parenting",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-js",
+          "passed": 4,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "es2023_runtime::tests::class_inheritance_async_exceptions_and_dom_bridge",
+              "status": "ok"
+            },
+            {
+              "name": "es2023_runtime::tests::gc_cycle_guard_closure_shadowing_and_circular_modules",
+              "status": "ok"
+            },
+            {
+              "name": "es_core::tests::gc_prototype_promise_and_module_graph",
+              "status": "ok"
+            },
+            {
+              "name": "tests::vm_arithmetic_and_lexer",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-kernel-hal",
+          "passed": 10,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "abi_v8_3_readiness::tests::app_context_v2_tail_full_negotiation_and_missing_optional_caps",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::app_context_v2_layout_and_alignment_invariants",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::invalid_capability_handles_ownership_and_revocation",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::invalid_structure_sizes_and_versions_are_rejected",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::legacy_app_context_v82_negotiates_cleanly_without_tail",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::fixed_collections_enforce_bounds_without_heap",
+              "status": "ok"
+            },
+            {
+              "name": "abi_v8_3_readiness::tests::malformed_ipc_input_and_audio_bounds_checks",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::ring3_guards_and_ledger_enforce_security_and_budgets",
+              "status": "ok"
+            },
+            {
+              "name": "tests::hal_error_equality",
+              "status": "ok"
+            },
+            {
+              "name": "memory_budget::tests::static_allocator_reuses_coalesces_and_recovers_from_oom",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-layout",
+          "passed": 2,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "grid_pos::tests::grid_tracks_positioning_and_media_queries",
+              "status": "ok"
+            },
+            {
+              "name": "tests::computes_flex_row_and_hit_tests",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-media",
+          "passed": 4,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "av_sync::tests::av_sync_decisions_and_codec_registry",
+              "status": "ok"
+            },
+            {
+              "name": "audio_rfc_check::tests::audio_rfc_ring_wraparound_and_layout",
+              "status": "ok"
+            },
+            {
+              "name": "image_formats::tests::parses_gif_jpeg_and_svg_dimensions",
+              "status": "ok"
+            },
+            {
+              "name": "tests::validates_drm_gate_and_crc",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-net",
+          "passed": 15,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "crypto_pk::tests::chacha20_poly1305_rfc8439_and_aes128_gcm_roundtrip",
+              "status": "ok"
+            },
+            {
+              "name": "crypto_pk::tests::sha384_and_sha512_fips_vectors",
+              "status": "ok"
+            },
+            {
+              "name": "dns::tests::builds_and_parses_dns_query",
+              "status": "ok"
+            },
+            {
+              "name": "http::tests::parses_http_response_and_relative_urls",
+              "status": "ok"
+            },
+            {
+              "name": "inflate::tests::decompresses_stored_deflate_and_gzip",
+              "status": "ok"
+            },
+            {
+              "name": "phase3_net::tests::der_redirect_hpack_and_inflate_stored",
+              "status": "ok"
+            },
+            {
+              "name": "tests::roundtrips_http2_quic_ws_and_cookies",
+              "status": "ok"
+            },
+            {
+              "name": "tls13::tests::tls13_connection_instantiation_and_record_crypto",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::hmac_sha256_rfc4231_and_hkdf_rfc5869_vectors",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::protocol_boundaries_and_malformed_inputs",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::sha256_fips_180_4_multiple_boundaries",
+              "status": "ok"
+            },
+            {
+              "name": "tls_h2_codec::tests::sha256_fips_vector_hpack_quic_and_gzip",
+              "status": "ok"
+            },
+            {
+              "name": "crypto_pk::tests::hkdf_expand_rfc5869_and_x25519_rfc7748",
+              "status": "ok"
+            },
+            {
+              "name": "x509::tests::wildcard_hostname_matching_rules",
+              "status": "ok"
+            },
+            {
+              "name": "x509::tests::loads_real_system_root_cas_and_verifies_self_signatures",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-render",
+          "passed": 3,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::renders_fill_rect_and_blends_alpha",
+              "status": "ok"
+            },
+            {
+              "name": "compositor_v2::tests::viewport_culling_z_sort_and_dirty_tiles",
+              "status": "ok"
+            },
+            {
+              "name": "text_shaping::tests::segments_bengali_and_latin_runs",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-runtime",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::microtasks_and_storage_isolation",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-sdk",
+          "passed": 6,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "runtime_pipeline::tests::end_to_end_12_stage_render_and_gpu_present",
+              "status": "ok"
+            },
+            {
+              "name": "browser_shell::tests::multi_tab_shell_navigation_history_and_events",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::navigation_trace_honestly_reports_unbound_ring3_network",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::promise_microtask_drain_timeout_and_gc_diagnostics",
+              "status": "ok"
+            },
+            {
+              "name": "runtime_pipeline::tests::js_dom_mutation_and_event_dispatch_and_isolation",
+              "status": "ok"
+            },
+            {
+              "name": "tests::end_to_end_html_css_layout_render_abi",
+              "status": "ok"
+            }
+          ]
+        },
+        {
+          "crate": "abanto-wasm",
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            {
+              "name": "tests::executes_i32_add_and_mem_roundtrip",
+              "status": "ok"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "aep8_runtime_target": {
+    "magic": "AEP8",
+    "version": "0x0800",
+    "app_id": "0x00a1",
+    "app_rev": 1,
+    "window_flags": 1,
+    "entry_offset": "0x0",
+    "exit_offset": "0xdca",
+    "payload_size_bytes": 1236128,
+    "header_size_bytes": 32,
+    "total_size_bytes": 1236160,
+    "fnv1a_64": "0x14d0005cd56a6e36",
+    "header_verified": true,
+    "status": "PASS",
+    "aep_path": "abanto-web-engine/target/abanto-browser.aep",
+    "elf_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
+    "base_va": "0x0000000003000000",
+    "format": "AEP8-LEGACY-v1 (static relocation-model, flat PT_LOAD)",
+    "sections": [
+      {
+        "name": ".text",
+        "type": "PROGBITS",
+        "vaddr": "0x0000000003000000",
+        "size_bytes": 202728
+      },
+      {
+        "name": ".rodata",
+        "type": "PROGBITS",
+        "vaddr": "0x0000000003032000",
+        "size_bytes": 44423
+      },
+      {
+        "name": ".data",
+        "type": "PROGBITS",
+        "vaddr": "0x000000000303d000",
+        "size_bytes": 2600
+      },
+      {
+        "name": ".bss",
+        "type": "NOBITS",
+        "vaddr": "0x000000000303da30",
+        "size_bytes": 2097218
+      },
+      {
+        "name": ".got",
+        "type": "PROGBITS",
+        "vaddr": "0x000000000323da78",
+        "size_bytes": 704
+      }
+    ]
+  },
+  "ring3_app_context_audit": [
+    {
+      "field": "abi_magic / app_id / window_*",
+      "present_in_app_context": true,
+      "kernel_syscall": "in-memory struct",
+      "status": "VERIFIED"
+    },
+    {
+      "field": "user_heap_vaddr / user_heap_bytes",
+      "present_in_app_context": true,
+      "kernel_syscall": "AEP_HEAP_VA (0x28_0000_0000) / sys_mmap",
+      "status": "VERIFIED"
+    },
+    {
+      "field": "console_cap: CapabilityToken",
+      "present_in_app_context": true,
+      "kernel_syscall": "sys_console_write (slot 1)",
+      "status": "VERIFIED"
+    },
+    {
+      "field": "gpu_ring_cap: CapabilityToken",
+      "present_in_app_context": true,
+      "kernel_syscall": "sys_gpu_submit (slot 3) / AsutraCommandRing",
+      "status": "VERIFIED"
+    },
+    {
+      "field": "afs_file_cap: CapabilityToken",
+      "present_in_app_context": true,
+      "kernel_syscall": "sys_vfs_dispatch",
+      "status": "VERIFIED"
+    },
+    {
+      "field": "net_sock_cap (NetSocketEndpoint)",
+      "present_in_app_context": false,
+      "kernel_syscall": "sys_net_socket_open..close exist (slots 18..24) but NOT passed in AppContext",
+      "status": "MISSING_IN_APPCONTEXT"
+    },
+    {
+      "field": "ipc_cap (IpcEndpoint)",
+      "present_in_app_context": false,
+      "kernel_syscall": "sys_ipc_send/recv exist (slots 5..6) but NOT passed in AppContext",
+      "status": "MISSING_IN_APPCONTEXT"
+    },
+    {
+      "field": "input_cap (InputRing)",
+      "present_in_app_context": false,
+      "kernel_syscall": "sys_input_poll exists (slot 9) but NOT passed in AppContext",
+      "status": "MISSING_IN_APPCONTEXT"
+    },
+    {
+      "field": "audio_cap (AudioPcmRing)",
+      "present_in_app_context": false,
+      "kernel_syscall": "NO audio PCM write syscall in abanto-abi/src/syscall.rs",
+      "status": "UNSUPPORTED_IN_KERNEL"
+    }
+  ],
+  "navigation_trace_12_stages": [
+    {
+      "index": 1,
+      "stage": "url_input",
+      "ring3_live": "PASS",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "Pure no_std parse_url handles scheme/host/port/path/origin"
+    },
+    {
+      "index": 2,
+      "stage": "dns",
+      "ring3_live": "UNSUPPORTED",
+      "supplied_fixture_unit_test": "NOT_TESTED",
+      "detail": "AppContext omits net_sock_cap; no live DNS resolver bound in Ring-3"
+    },
+    {
+      "index": 3,
+      "stage": "tcp_quic",
+      "ring3_live": "UNSUPPORTED",
+      "supplied_fixture_unit_test": "NOT_TESTED",
+      "detail": "AppContext omits net_sock_cap; QUIC varint/frame codec tested offline only"
+    },
+    {
+      "index": 4,
+      "stage": "tls",
+      "ring3_live": "UNSUPPORTED",
+      "supplied_fixture_unit_test": "NOT_TESTED",
+      "detail": "SHA-256/HMAC/HKDF verified against RFC vectors; full TLS 1.3 ECDHE + X.509 chain not wired to live socket"
+    },
+    {
+      "index": 5,
+      "stage": "http",
+      "ring3_live": "UNSUPPORTED",
+      "supplied_fixture_unit_test": "PARTIAL",
+      "detail": "HTTP/2 HPACK/frame codecs verified offline; fixture test supplies bytes directly"
+    },
+    {
+      "index": 6,
+      "stage": "html_parsing",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "abanto_html::parse_html executed natively in Rust; Ring-3 QEMU boot NOT_TESTED"
+    },
+    {
+      "index": 7,
+      "stage": "dom",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "Arena DOM constructed and mutated from JS host bridge in Rust tests"
+    },
+    {
+      "index": 8,
+      "stage": "css",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "Inline style extraction & specificity/var cascade executed in Rust tests"
+    },
+    {
+      "index": 9,
+      "stage": "layout",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "Block/Flex/Grid box layout executed in Rust tests"
+    },
+    {
+      "index": 10,
+      "stage": "display_list",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "DisplayCommand list emitted natively in Rust tests"
+    },
+    {
+      "index": 11,
+      "stage": "compositor",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "SoftwareCompositor produced ARGB8888 framebuffer pixels (0xFF00AA55 verified)"
+    },
+    {
+      "index": 12,
+      "stage": "gpu_presentation",
+      "ring3_live": "NOT_TESTED",
+      "supplied_fixture_unit_test": "PASS",
+      "detail": "Test FramebufferDevice verified in unit test; real AsutraCommandRing / virtio-gpu presentation requires QEMU boot (NOT_TESTED)"
+    }
+  ],
+  "js_dom_eventloop_integration": {
+    "status": "PASS_UNIT_TESTS",
+    "runtime_tested": "NOT_TESTED_IN_QEMU",
+    "verified_in_native_rust_tests": [
+      "Bytecode VM -> document.setText DOM mutation",
+      "Click & KeyDown DOM listener dispatch + compositor re-render",
+      "Document isolation across navigations (generation increment, listener/root/microtask clear)",
+      "Promise resolution -> AsyncMicrotaskQueue drain -> EventLoop turn",
+      "Infinite-loop JS step-limit timeout diagnostic capture",
+      "Mark-and-sweep GC reclamation accounting in RuntimeDiagnostics"
+    ],
+    "unsupported_es2023_features": [
+      "full_ecmascript_source_parser_and_ast_compiler",
+      "generator_functions_and_async_generators",
+      "proxy_and_reflect_traps",
+      "bigint_arbitrary_precision",
+      "weakref_and_finalization_registry",
+      "regexp_unicode_property_escapes_and_lookbehind",
+      "sharedarraybuffer_and_atomics",
+      "dynamic_es_module_network_import",
+      "intl_locale_formatting",
+      "shadow_dom_and_web_components"
+    ]
+  },
+  "diagnostics_architecture": {
+    "boot_logs": "Captured via RuntimeDiagnostics + sys_console_write",
+    "network_traces": "Bounded ring (64 entries) recording URL/method/protocol/status/bytes/note",
+    "js_exceptions_and_console": "Bounded rings (64 exceptions / 128 console lines)",
+    "render_metrics": "dom_nodes, style_bytes, display_commands, framebuffer_pixels, dirty_rects, gpu_presents",
+    "memory_metrics": "gc_live_objects, gc_reclaimed_total, gc_collections, arena_total_bytes (1 MiB static), arena_used_bytes",
+    "crash_and_timeout_reports": "Bounded rings (32 crashes / 32 timeouts)"
+  },
+  "qemu_and_hardware_verification": {
+    "status": "NOT_TESTED",
+    "reason": "qemu-system-x86_64 is not installed in this environment",
+    "aep_artifact": "abanto-web-engine/target/abanto-browser.aep",
+    "kernel_dir": "/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0",
+    "reproducible_build_command": "RUSTFLAGS=\"-C relocation-model=static -C no-redzone=yes -C target-feature=-mmx,-sse,-sse2,+soft-float -C link-arg=-T$(pwd)/abanto-web-engine/runtime/abanto-browser-app/app-aep.ld\" cargo build --release --manifest-path abanto-web-engine/runtime/abanto-browser-app/Cargo.toml --target x86_64-unknown-none && python3 tools/pack_aep.py --elf abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app --out abanto-web-engine/target/abanto-browser.aep",
+    "reproducible_qemu_command": "qemu-system-x86_64 -machine pc -cpu Skylake-Server,+pku -vga none -device virtio-gpu-pci -m 1024M -smp 4 -drive format=raw,file=/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0/target/abanto.img -drive file=/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0/target/nvme.img,if=none,id=nvm,format=raw -device nvme,serial=ABANTO01,drive=nvm -netdev user,id=n0 -device e1000e,netdev=n0 -device qemu-xhci -device usb-kbd -device usb-mouse -boot c -serial stdio -no-reboot",
+    "hardware_note": "To run on bare metal x86_64 UEFI hardware, flash the Kernel V8.1 boot image to USB, place abanto-browser.aep inside AFS v30 user apps, and capture COM1 serial output at 115200 8N1."
+  },
+  "website_compatibility": [
+    {
+      "site": "Google",
+      "url": "https://www.google.com/",
+      "host_probe_only": "No host probe recorded",
+      "html": "PARTIAL",
+      "css": "PARTIAL",
+      "javascript": "UNSUPPORTED",
+      "navigation": "UNSUPPORTED",
+      "interaction": "UNSUPPORTED",
+      "authentication": "UNSUPPORTED",
+      "storage": "PARTIAL",
+      "media": "UNSUPPORTED",
+      "overall": "NOT_COMPATIBLE",
+      "blocker": "Missing Ring-3 net_sock_cap, live TLS 1.3 ECDHE/X.509, full ES2023 source compiler/Web APIs, and hardware audio/video decoders (DRM EME unlicensed)."
+    },
+    {
+      "site": "YouTube",
+      "url": "https://www.youtube.com/",
+      "host_probe_only": "No host probe recorded",
+      "html": "PARTIAL",
+      "css": "PARTIAL",
+      "javascript": "UNSUPPORTED",
+      "navigation": "UNSUPPORTED",
+      "interaction": "UNSUPPORTED",
+      "authentication": "UNSUPPORTED",
+      "storage": "PARTIAL",
+      "media": "UNSUPPORTED",
+      "overall": "NOT_COMPATIBLE",
+      "blocker": "Missing Ring-3 net_sock_cap, live TLS 1.3 ECDHE/X.509, full ES2023 source compiler/Web APIs, and hardware audio/video decoders (DRM EME unlicensed)."
+    },
+    {
+      "site": "Facebook",
+      "url": "https://www.facebook.com/",
+      "host_probe_only": "No host probe recorded",
+      "html": "PARTIAL",
+      "css": "PARTIAL",
+      "javascript": "UNSUPPORTED",
+      "navigation": "UNSUPPORTED",
+      "interaction": "UNSUPPORTED",
+      "authentication": "UNSUPPORTED",
+      "storage": "PARTIAL",
+      "media": "UNSUPPORTED",
+      "overall": "NOT_COMPATIBLE",
+      "blocker": "Missing Ring-3 net_sock_cap, live TLS 1.3 ECDHE/X.509, full ES2023 source compiler/Web APIs, and hardware audio/video decoders (DRM EME unlicensed)."
+    },
+    {
+      "site": "GitHub",
+      "url": "https://github.com/",
+      "host_probe_only": "No host probe recorded",
+      "html": "PARTIAL",
+      "css": "PARTIAL",
+      "javascript": "UNSUPPORTED",
+      "navigation": "UNSUPPORTED",
+      "interaction": "UNSUPPORTED",
+      "authentication": "UNSUPPORTED",
+      "storage": "PARTIAL",
+      "media": "UNSUPPORTED",
+      "overall": "NOT_COMPATIBLE",
+      "blocker": "Missing Ring-3 net_sock_cap, live TLS 1.3 ECDHE/X.509, full ES2023 source compiler/Web APIs, and hardware audio/video decoders (DRM EME unlicensed)."
+    },
+    {
+      "site": "Wikipedia",
+      "url": "https://www.wikipedia.org/",
+      "host_probe_only": "No host probe recorded",
+      "html": "PARTIAL",
+      "css": "PARTIAL",
+      "javascript": "UNSUPPORTED",
+      "navigation": "UNSUPPORTED",
+      "interaction": "UNSUPPORTED",
+      "authentication": "UNSUPPORTED",
+      "storage": "PARTIAL",
+      "media": "UNSUPPORTED",
+      "overall": "NOT_COMPATIBLE",
+      "blocker": "Missing Ring-3 net_sock_cap, live TLS 1.3 ECDHE/X.509, full ES2023 source compiler/Web APIs, and hardware audio/video decoders (DRM EME unlicensed)."
+    }
+  ]
+}

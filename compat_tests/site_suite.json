@@ -1,0 +1,71 @@
+{
+  "suite_version": "phase3-v1",
+  "honesty_policy": "No fake passes. Live network/TLS tests require ABANTO Kernel V8.1 + netstack.adm + rustc toolchain.",
+  "sites": [
+    {
+      "site": "Google Search",
+      "url": "https://www.google.com",
+      "checks": {
+        "page_loading": "partial_http1_only_needs_tls13_h2",
+        "js_execution": "partial_vm_and_gc_primitives_needs_full_es2023",
+        "css_rendering": "partial_flex_grid_solver_needs_full_cascade_fonts",
+        "login_cookies": "core_cookie_jar_ready_needs_live_https",
+        "scrolling_interaction": "core_hit_test_event_loop_ready",
+        "image_video": "header_parsers_ready_needs_pixel_decoders"
+      },
+      "overall": "not_ready"
+    },
+    {
+      "site": "YouTube",
+      "url": "https://www.youtube.com",
+      "checks": {
+        "page_loading": "partial_http1_only_needs_tls13_h2_h3",
+        "js_execution": "blocked_needs_full_es2023_jit_web_apis",
+        "css_rendering": "partial_flex_grid_solver_needs_opentype_shaping",
+        "login_cookies": "core_cookie_jar_ready_needs_live_https",
+        "scrolling_interaction": "core_hit_test_event_loop_ready",
+        "image_video": "blocked_needs_av1_vp9_h264_opus_and_audio_abi"
+      },
+      "overall": "not_ready"
+    },
+    {
+      "site": "Facebook",
+      "url": "https://www.facebook.com",
+      "checks": {
+        "page_loading": "partial_http1_only_needs_tls13_h2_brotli",
+        "js_execution": "blocked_needs_full_es2023_react_dom_apis",
+        "css_rendering": "partial_flex_grid_solver_needs_full_cascade_fonts",
+        "login_cookies": "core_cookie_jar_ready_needs_live_https",
+        "scrolling_interaction": "core_hit_test_event_loop_ready",
+        "image_video": "blocked_needs_webp_jpeg_decoders_and_av_codecs"
+      },
+      "overall": "not_ready"
+    },
+    {
+      "site": "Wikipedia",
+      "url": "https://www.wikipedia.org",
+      "checks": {
+        "page_loading": "partial_http1_only_needs_tls13_gzip",
+        "js_execution": "partial_basic_scripts_only",
+        "css_rendering": "partial_flex_grid_unicode_runs_needs_opentype",
+        "login_cookies": "core_cookie_jar_ready_needs_live_https",
+        "scrolling_interaction": "core_hit_test_event_loop_ready",
+        "image_video": "partial_bmp_and_headers_needs_png_jpg_svg_paint"
+      },
+      "overall": "partial_core_only"
+    },
+    {
+      "site": "GitHub",
+      "url": "https://github.com",
+      "checks": {
+        "page_loading": "partial_http1_only_needs_tls13_h2_gzip",
+        "js_execution": "blocked_needs_full_es2023_modules_fetch",
+        "css_rendering": "partial_flex_grid_vars_needs_opentype_shaping",
+        "login_cookies": "core_cookie_jar_ready_needs_live_https",
+        "scrolling_interaction": "core_hit_test_event_loop_ready",
+        "image_video": "partial_svg_dims_needs_full_svg_png_rasterizer"
+      },
+      "overall": "not_ready"
+    }
+  ]
+}

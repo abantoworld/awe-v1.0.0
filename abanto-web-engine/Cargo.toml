@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/abanto-kernel-hal",
+    "crates/abanto-html",
+    "crates/abanto-css",
+    "crates/abanto-layout",
+    "crates/abanto-js",
+    "crates/abanto-wasm",
+    "crates/abanto-render",
+    "crates/abanto-net",
+    "crates/abanto-runtime",
+    "crates/abanto-media",
+    "crates/abanto-sdk",
+]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "z"

@@ -1,0 +1,168 @@
+{
+  "generated_at": "2026-12-29T06:26:09.678404+00:00",
+  "note": "Honest capability compatibility matrix. Real website rendering requires TLS 1.3, full ES2023 JS, Web APIs, fonts, and media codecs.",
+  "supported_capabilities": [
+    "bmp_24_decode",
+    "css_basic_selectors",
+    "css_box_flex_basic",
+    "event_loop_core",
+    "html5_basic_parse",
+    "http_1_1_plain",
+    "js_basic_vm",
+    "software_rect_raster",
+    "wasm_mvp_subset",
+    "ws_rfc6455_frames"
+  ],
+  "sites": [
+    {
+      "site": "Static HTML / Example",
+      "url": "https://example.com",
+      "required_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors",
+        "http_1_1_plain",
+        "tls_1_3_x509",
+        "software_rect_raster",
+        "ttf_otf_fonts"
+      ],
+      "supported_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors",
+        "http_1_1_plain",
+        "software_rect_raster"
+      ],
+      "missing_capabilities": [
+        "tls_1_3_x509",
+        "ttf_otf_fonts"
+      ],
+      "status": "partial_core_only"
+    },
+    {
+      "site": "Google Search",
+      "url": "https://www.google.com",
+      "required_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors",
+        "css_grid_vars",
+        "js_es2023_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "dom_web_apis_full",
+        "ttf_otf_fonts"
+      ],
+      "supported_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors"
+      ],
+      "missing_capabilities": [
+        "css_grid_vars",
+        "js_es2023_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "dom_web_apis_full",
+        "ttf_otf_fonts"
+      ],
+      "status": "partial_core_only"
+    },
+    {
+      "site": "YouTube",
+      "url": "https://www.youtube.com",
+      "required_capabilities": [
+        "html5_basic_parse",
+        "css_grid_vars",
+        "js_es2023_full",
+        "wasm_mvp_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "dom_web_apis_full",
+        "mse_video_av1_vp9",
+        "audio_aac_opus",
+        "gpu_compositor"
+      ],
+      "supported_capabilities": [
+        "html5_basic_parse"
+      ],
+      "missing_capabilities": [
+        "css_grid_vars",
+        "js_es2023_full",
+        "wasm_mvp_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "dom_web_apis_full",
+        "mse_video_av1_vp9",
+        "audio_aac_opus",
+        "gpu_compositor"
+      ],
+      "status": "not_ready"
+    },
+    {
+      "site": "Facebook",
+      "url": "https://www.facebook.com",
+      "required_capabilities": [
+        "html5_basic_parse",
+        "css_grid_vars",
+        "js_es2023_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "ws_rfc6455_frames",
+        "dom_web_apis_full",
+        "webp_avif_images",
+        "ttf_otf_fonts",
+        "cookies_cors"
+      ],
+      "supported_capabilities": [
+        "html5_basic_parse",
+        "ws_rfc6455_frames"
+      ],
+      "missing_capabilities": [
+        "css_grid_vars",
+        "js_es2023_full",
+        "tls_1_3_x509",
+        "http2_h3",
+        "dom_web_apis_full",
+        "webp_avif_images",
+        "ttf_otf_fonts",
+        "cookies_cors"
+      ],
+      "status": "partial_core_only"
+    },
+    {
+      "site": "Wikipedia",
+      "url": "https://www.wikipedia.org",
+      "required_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors",
+        "css_box_flex_basic",
+        "tls_1_3_x509",
+        "png_jpeg_webp",
+        "ttf_otf_fonts",
+        "http_1_1_plain"
+      ],
+      "supported_capabilities": [
+        "html5_basic_parse",
+        "css_basic_selectors",
+        "css_box_flex_basic",
+        "http_1_1_plain"
+      ],
+      "missing_capabilities": [
+        "tls_1_3_x509",
+        "png_jpeg_webp",
+        "ttf_otf_fonts"
+      ],
+      "status": "partial_core_only"
+    }
+  ],
+  "subsystems_audited": [
+    "abanto-kernel-hal",
+    "abanto-html",
+    "abanto-css",
+    "abanto-layout",
+    "abanto-js",
+    "abanto-wasm",
+    "abanto-render",
+    "abanto-net",
+    "abanto-runtime",
+    "abanto-media",
+    "abanto-sdk"
+  ]
+}

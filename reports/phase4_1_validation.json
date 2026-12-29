@@ -1,0 +1,604 @@
+{
+  "phase": "4.1",
+  "generated_at": "2026-12-29T06:26:11.283457+00:00",
+  "acceptance_policy": "PASS only when executed test or verbatim source match proves it; NOT_TESTED when runtime absent; PARTIAL when subset only.",
+  "native_build": {
+    "requested_toolchain": "nightly-2025-02-01",
+    "requested_target": "x86_64-unknown-none",
+    "rustc_available": true,
+    "cargo_available": true,
+    "rustup_available": true,
+    "qemu_available": false,
+    "workspace_cargo_check": "PENDING",
+    "workspace_cargo_test": "PENDING",
+    "reason": "Neither rustup, rustc, cargo, nor qemu-system-x86_64 is installed in this container.",
+    "per_crate": [
+      {
+        "crate": "abanto-kernel-hal",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-html",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-css",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-layout",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-js",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-wasm",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-render",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-net",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-runtime",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-media",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      },
+      {
+        "crate": "abanto-sdk",
+        "cargo_check": "NOT_TESTED",
+        "cargo_test": "NOT_TESTED",
+        "note": "Requires local rustup toolchain nightly-2025-02-01 + target x86_64-unknown-none"
+      }
+    ]
+  },
+  "kernel_audit": {
+    "status": "PASS",
+    "verification_kind": "static_source_cross_audit_no_rustc",
+    "runtime_tested": false,
+    "mismatches": 0,
+    "total_checked": 34,
+    "exact_syscall_signatures": {
+      "sys_ipc_send": "pub fn sys_ipc_send(endpoint_cap: u64, msg: &[u8]) -> i64",
+      "sys_ipc_recv": "pub fn sys_ipc_recv(endpoint_cap: u64, buf: &mut [u8]) -> i64",
+      "sys_net_socket_open": "pub fn sys_net_socket_open(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64",
+      "sys_net_connect": "pub fn sys_net_connect(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64",
+      "sys_net_send": "pub fn sys_net_send(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64",
+      "sys_net_recv": "pub fn sys_net_recv(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64",
+      "sys_net_close": "pub fn sys_net_close(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64",
+      "sys_gpu_submit": "pub fn sys_gpu_submit(ring_cap: u64) -> i64",
+      "sys_mmap": "pub fn sys_mmap(addr_hint: u64, len: u64, prot: u64, flags: u64) -> isize",
+      "sys_munmap": "pub fn sys_munmap(addr: u64, len: u64) -> isize",
+      "sys_query_clock": "pub fn sys_query_clock() -> u64"
+    },
+    "items": [
+      {
+        "symbol": "ABANTO_ABI_MAGIC",
+        "file": "abanto-abi/src/lib.rs:21",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const ABANTO_ABI_MAGIC: u64 = 0x0000_3038_544E_4241"
+      },
+      {
+        "symbol": "ABANTO_ABI_MAJOR",
+        "file": "abanto-abi/src/lib.rs:24",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const ABANTO_ABI_MAJOR: u16 = 8"
+      },
+      {
+        "symbol": "ABANTO_ABI_MINOR",
+        "file": "abanto-abi/src/lib.rs:25",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const ABANTO_ABI_MINOR: u16 = 2"
+      },
+      {
+        "symbol": "sys_query_clock",
+        "file": "abanto-abi/src/syscall.rs:206",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_query_clock() -> u64"
+      },
+      {
+        "symbol": "sys_yield",
+        "file": "abanto-abi/src/syscall.rs:196",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_yield() -> i64"
+      },
+      {
+        "symbol": "sys_mmap",
+        "file": "abanto-abi/src/syscall.rs:718",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_mmap(addr_hint: u64, len: u64, prot: u64, flags: u64) -> isize"
+      },
+      {
+        "symbol": "sys_munmap",
+        "file": "abanto-abi/src/syscall.rs:731",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_munmap(addr: u64, len: u64) -> isize"
+      },
+      {
+        "symbol": "sys_gpu_submit",
+        "file": "abanto-abi/src/syscall.rs:216",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_gpu_submit(ring_cap: u64) -> i64"
+      },
+      {
+        "symbol": "sys_ipc_send",
+        "file": "abanto-abi/src/syscall.rs:293",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_ipc_send(endpoint_cap: u64, msg: &[u8]) -> i64"
+      },
+      {
+        "symbol": "sys_ipc_recv",
+        "file": "abanto-abi/src/syscall.rs:311",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_ipc_recv(endpoint_cap: u64, buf: &mut [u8]) -> i64"
+      },
+      {
+        "symbol": "sys_net_socket_open",
+        "file": "abanto-abi/src/syscall.rs:500",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_net_socket_open(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64"
+      },
+      {
+        "symbol": "sys_net_connect",
+        "file": "abanto-abi/src/syscall.rs:505",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_net_connect(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64"
+      },
+      {
+        "symbol": "sys_net_send",
+        "file": "abanto-abi/src/syscall.rs:515",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_net_send(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64"
+      },
+      {
+        "symbol": "sys_net_recv",
+        "file": "abanto-abi/src/syscall.rs:520",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_net_recv(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64"
+      },
+      {
+        "symbol": "sys_net_close",
+        "file": "abanto-abi/src/syscall.rs:530",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub fn sys_net_close(net_sock_cap: u64, req: &mut crate::net_socket::NetSocketRequest) -> i64"
+      },
+      {
+        "symbol": "AsutraCommandRing::RING_MAGIC",
+        "file": "abanto-abi/src/asutra_ring.rs:216",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const RING_MAGIC: u64 = 0x474E_5241_5453_5541"
+      },
+      {
+        "symbol": "AsutraGpuCommand::ZERO",
+        "file": "abanto-abi/src/asutra_ring.rs:56",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const ZERO: Self ="
+      },
+      {
+        "symbol": "CapabilityKind::NetSocketEndpoint",
+        "file": "abanto-abi/src/capability.rs:59",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "NetSocketEndpoint ="
+      },
+      {
+        "symbol": "CapabilityKind::GpuCommandRing",
+        "file": "abanto-abi/src/capability.rs:47",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "GpuCommandRing ="
+      },
+      {
+        "symbol": "CapabilityKind::IpcEndpoint",
+        "file": "abanto-abi/src/capability.rs:49",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "IpcEndpoint ="
+      },
+      {
+        "symbol": "CapabilityToken::EMPTY",
+        "file": "abanto-abi/src/capability.rs:78",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const EMPTY: Self ="
+      },
+      {
+        "symbol": "CapabilityToken::is_valid",
+        "file": "abanto-abi/src/capability.rs:89",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const fn is_valid(&self) -> bool"
+      },
+      {
+        "symbol": "CapabilityToken.base_vaddr",
+        "file": "abanto-abi/src/capability.rs:72",
+        "status": "PASS",
+        "used_in_adapter": false,
+        "evidence": "pub base_vaddr: u64"
+      },
+      {
+        "symbol": "CapabilityToken.handle",
+        "file": "abanto-abi/src/capability.rs:68",
+        "status": "PASS",
+        "used_in_adapter": false,
+        "evidence": "pub handle: u64"
+      },
+      {
+        "symbol": "BootHandoffBlock",
+        "file": "abanto-abi/src/handoff.rs:106",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub struct BootHandoffBlock"
+      },
+      {
+        "symbol": "NetSocketRequest::EMPTY",
+        "file": "abanto-abi/src/net_socket.rs:162",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "pub const EMPTY: Self ="
+      },
+      {
+        "symbol": "NetSocketOp::Open",
+        "file": "abanto-abi/src/net_socket.rs:52",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Open ="
+      },
+      {
+        "symbol": "NetSocketOp::Connect",
+        "file": "abanto-abi/src/net_socket.rs:53",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Connect ="
+      },
+      {
+        "symbol": "NetSocketOp::Send",
+        "file": "abanto-abi/src/net_socket.rs:55",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Send ="
+      },
+      {
+        "symbol": "NetSocketOp::Recv",
+        "file": "abanto-abi/src/net_socket.rs:56",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Recv ="
+      },
+      {
+        "symbol": "NetSocketOp::Close",
+        "file": "abanto-abi/src/net_socket.rs:58",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Close ="
+      },
+      {
+        "symbol": "NetProto::Tcp",
+        "file": "abanto-abi/src/net_socket.rs:38",
+        "status": "PASS",
+        "used_in_adapter": true,
+        "evidence": "Tcp ="
+      },
+      {
+        "symbol": "AudioPcmSubmit (RFC v8.3)",
+        "file": "abanto-abi/src/syscall.rs",
+        "status": "UNSUPPORTED",
+        "used_in_adapter": false,
+        "evidence": "Absent in V8.1/v8.2 syscall.rs (AudioSink honestly returns HalError::Unimplemented)"
+      },
+      {
+        "symbol": "docs/ABI_SPEC.md magic note",
+        "file": "abanto-abi/src/lib.rs vs docs/ABI_SPEC.md",
+        "status": "PARTIAL",
+        "used_in_adapter": true,
+        "evidence": "Docs list 0x4142_414E_544F_0800; canonical Rust source uses 0x0000_3038_544E_4241"
+      }
+    ]
+  },
+  "crypto_and_protocol": {
+    "fips_validation_status": "NOT_FIPS_VALIDATED",
+    "fips_disclaimer": "Known-answer vector checks test algorithmic correctness only. This implementation has NOT undergone formal FIPS 140-3 laboratory validation or constant-time side-channel audit.",
+    "rust_sha256_constants": {
+      "k_match": true,
+      "h_match": true,
+      "k_count": 64,
+      "h_count": 8
+    },
+    "crypto_vectors": [
+      {
+        "primitive": "SHA-256",
+        "vector": "empty",
+        "expected": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "actual": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Rust SHA256_K (64 words) & H0 (8 words) verified verbatim against FIPS 180-4; native cargo test requires rustc."
+      },
+      {
+        "primitive": "SHA-256",
+        "vector": "abc",
+        "expected": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "actual": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Rust SHA256_K (64 words) & H0 (8 words) verified verbatim against FIPS 180-4; native cargo test requires rustc."
+      },
+      {
+        "primitive": "SHA-256",
+        "vector": "448-bit_block_boundary_56B",
+        "expected": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+        "actual": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Rust SHA256_K (64 words) & H0 (8 words) verified verbatim against FIPS 180-4; native cargo test requires rustc."
+      },
+      {
+        "primitive": "SHA-256",
+        "vector": "64B_exact_block",
+        "expected": "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+        "actual": "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Rust SHA256_K (64 words) & H0 (8 words) verified verbatim against FIPS 180-4; native cargo test requires rustc."
+      },
+      {
+        "primitive": "HMAC-SHA256",
+        "vector": "RFC 4231 TC2 (Jefe)",
+        "expected": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+        "actual": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Matches RFC 4231 TC2. Rust tls_h2_codec.rs hmac_sha256 handles >64B keys by hashing first."
+      },
+      {
+        "primitive": "HMAC-SHA256",
+        "vector": "RFC 4231 TC6 (131B key)",
+        "expected": "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+        "actual": "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "Boundary test for keys exceeding 64-byte SHA-256 block size."
+      },
+      {
+        "primitive": "HKDF-SHA256",
+        "vector": "RFC 5869 TC1 Extract",
+        "expected": "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+        "actual": "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+        "python_kat_status": "PASS",
+        "rust_native_status": "NOT_TESTED",
+        "note": "PARTIAL: HKDF-Extract exists in tls_h2_codec.rs; HKDF-Expand / Expand-Label is NOT yet implemented."
+      }
+    ],
+    "protocols": [
+      {
+        "protocol": "QUIC VarInt (RFC 9000 \u00a716)",
+        "status": "PARTIAL",
+        "kat_verified": true,
+        "rust_native_status": "NOT_TESTED",
+        "detail": "Boundary round-trips 0..4611686018427387903 & truncated input checked; full QUIC transport/congestion/crypto absent."
+      },
+      {
+        "protocol": "HPACK (RFC 7541)",
+        "status": "PARTIAL",
+        "kat_verified": true,
+        "rust_native_status": "NOT_TESTED",
+        "detail": "Prefix integer (1337) & static table subset present. Dynamic table & Huffman string decoding explicitly return error in Rust source."
+      },
+      {
+        "protocol": "HTTP/2 Frame Header (RFC 9113)",
+        "status": "PARTIAL",
+        "kat_verified": true,
+        "rust_native_status": "NOT_TESTED",
+        "detail": "9-byte encode/decode present, but stream-0/SETTINGS validation, MAX_FRAME_SIZE checks, multiplexing & flow control are missing."
+      },
+      {
+        "protocol": "gzip / DEFLATE (RFC 1952 / 1951)",
+        "status": "PARTIAL",
+        "kat_verified": true,
+        "rust_native_status": "NOT_TESTED",
+        "detail": "CRC-32 IEEE (0xCBF43926), gzip header parser, and DEFLATE stored-block LEN/NLEN verifier present. Huffman DEFLATE (BTYPE=01/10) & Brotli are NOT implemented."
+      },
+      {
+        "protocol": "TLS 1.3 Full Handshake & X.509",
+        "status": "NOT_TESTED",
+        "kat_verified": false,
+        "rust_native_status": "NOT_TESTED",
+        "detail": "Only state enum, record header, DER TLV parser, SHA-256/HMAC/HKDF-Extract exist. X25519 ECDHE, AES-GCM/ChaCha20-Poly1305 & X.509 signature verification are NOT implemented."
+      }
+    ]
+  },
+  "js_and_browser_tests": {
+    "exit_code": 0,
+    "items": [
+      {
+        "id": "arrays_and_indexing",
+        "category": "JS",
+        "status": "PASS",
+        "evidence": "a[0]+a[2]+a.length+o[\"k\"]=48, s[1]=b, OOB/neg safe null"
+      },
+      {
+        "id": "closures_and_lexical_capture",
+        "category": "JS",
+        "status": "PASS",
+        "evidence": "nested closure factory returned 25 (12 + 13)"
+      },
+      {
+        "id": "classes_support",
+        "category": "JS",
+        "status": "PARTIAL",
+        "evidence": "JS AST engine lacks class/new syntax (Unexpected token '=' at line 1); Rust es2023_runtime.rs has ClassDescriptor over GcHeap (NOT_TESTED natively)"
+      },
+      {
+        "id": "try_catch_exceptions",
+        "category": "JS",
+        "status": "PARTIAL",
+        "evidence": "JS AST engine traps ReferenceError safely without host crash (ReferenceError: try is not defined); Rust TryCatchStack exists (NOT_TESTED natively)"
+      },
+      {
+        "id": "promises_async_await",
+        "category": "JS",
+        "status": "PARTIAL",
+        "evidence": "JS AST engine lacks async/await/Promise syntax (ReferenceError: async is not defined); Rust PromiseRecord + AsyncMicrotaskQueue exist (NOT_TESTED natively)"
+      },
+      {
+        "id": "dom_mutation_and_event_dispatch",
+        "category": "Browser",
+        "status": "PASS",
+        "evidence": "DOM set/getElementText mutated node & hitTestClick resolved abanto://sdk-demo"
+      },
+      {
+        "id": "navigation_context_script_isolation",
+        "category": "Security",
+        "status": "PASS",
+        "evidence": "Fresh rootEnv per document: tab1Secret blocked with ReferenceError after navigation and in Tab 2"
+      }
+    ],
+    "raw_summary": "PHASE 4.1 JS/BROWSER SUMMARY: 7 executed, 0 FAIL, 4 PASS, 3 PARTIAL."
+  },
+  "site_compatibility_8d": [
+    {
+      "site": "Google Search",
+      "url": "https://www.google.com",
+      "http_probe_only": "HTTP/2 200 (host curl only \u2014 NOT engine compat)",
+      "dimensions": {
+        "html": "PARTIAL",
+        "css": "PARTIAL",
+        "javascript": "PARTIAL",
+        "navigation": "NOT_TESTED",
+        "interaction": "PARTIAL",
+        "authentication": "NOT_TESTED",
+        "storage": "PARTIAL",
+        "media": "PARTIAL"
+      },
+      "overall": "NOT_READY"
+    },
+    {
+      "site": "YouTube",
+      "url": "https://www.youtube.com",
+      "http_probe_only": "HTTP/2 200 (host curl only \u2014 NOT engine compat)",
+      "dimensions": {
+        "html": "PARTIAL",
+        "css": "PARTIAL",
+        "javascript": "FAIL",
+        "navigation": "NOT_TESTED",
+        "interaction": "PARTIAL",
+        "authentication": "NOT_TESTED",
+        "storage": "PARTIAL",
+        "media": "FAIL"
+      },
+      "overall": "NOT_READY"
+    },
+    {
+      "site": "Facebook",
+      "url": "https://www.facebook.com",
+      "http_probe_only": "HTTP/2 302 -> /login/ (host curl only \u2014 NOT engine compat)",
+      "dimensions": {
+        "html": "PARTIAL",
+        "css": "PARTIAL",
+        "javascript": "FAIL",
+        "navigation": "NOT_TESTED",
+        "interaction": "PARTIAL",
+        "authentication": "NOT_TESTED",
+        "storage": "PARTIAL",
+        "media": "PARTIAL"
+      },
+      "overall": "NOT_READY"
+    },
+    {
+      "site": "GitHub",
+      "url": "https://github.com",
+      "http_probe_only": "HTTP/2 200 (host curl only \u2014 NOT engine compat)",
+      "dimensions": {
+        "html": "PARTIAL",
+        "css": "PARTIAL",
+        "javascript": "FAIL",
+        "navigation": "NOT_TESTED",
+        "interaction": "PARTIAL",
+        "authentication": "NOT_TESTED",
+        "storage": "PARTIAL",
+        "media": "PARTIAL"
+      },
+      "overall": "NOT_READY"
+    },
+    {
+      "site": "Wikipedia",
+      "url": "https://www.wikipedia.org",
+      "http_probe_only": "HTTP/2 200 (host curl only \u2014 NOT engine compat)",
+      "dimensions": {
+        "html": "PARTIAL",
+        "css": "PARTIAL",
+        "javascript": "PARTIAL",
+        "navigation": "NOT_TESTED",
+        "interaction": "PARTIAL",
+        "authentication": "NOT_TESTED",
+        "storage": "PARTIAL",
+        "media": "PARTIAL"
+      },
+      "overall": "PARTIAL"
+    }
+  ],
+  "reproducible_commands": [
+    "rustup toolchain install nightly-2025-02-01 --target x86_64-unknown-none",
+    "cargo +nightly-2025-02-01 check --workspace --manifest-path abanto-web-engine/Cargo.toml --target x86_64-unknown-none",
+    "cargo +nightly-2025-02-01 test --workspace --manifest-path abanto-web-engine/Cargo.toml --lib",
+    "python3 tools/audit_kernel_adapter.py",
+    "python3 tests/verify_phase4_1_crypto_protocol.py",
+    "npx tsx tests/run_phase4_1_browser_tests.ts",
+    "python3 tools/generate_phase4_1_report.py"
+  ],
+  "known_limitations": [
+    "No rustc/cargo/rustup/QEMU in this container: zero Rust crates have been compiled or executed natively here (all Rust native tests = NOT_TESTED).",
+    "SHA-256/HMAC-SHA256/HKDF-Extract checked via Python KAT & Rust constant match only; NOT formally FIPS 140-3 validated.",
+    "HKDF-Expand / Expand-Label, X25519 ECDHE, AES-GCM/ChaCha20-Poly1305, and X.509 RSA/ECDSA verification are NOT implemented.",
+    "HPACK dynamic table & Huffman decoding, HTTP/2 stream-0/SETTINGS validation & multiplexing, QUIC transport, Huffman DEFLATE, and Brotli are NOT implemented.",
+    "JS AST interpreter passes arrays/indexing/closures/DOM/context isolation, but lacks class/new, try/catch, and Promise/async/await syntax.",
+    "Audio PCM output has NO Kernel syscall in ABANTO Kernel V8.1/v8.2 (AudioSink returns HalError::Unimplemented; RFC v8.3 remains proposed only).",
+    "Placeholder count of 0 means regex did not hit todo!()/unimplemented!(); it does NOT mean feature completeness."
+  ]
+}

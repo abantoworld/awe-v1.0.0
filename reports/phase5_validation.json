@@ -1,0 +1,497 @@
+{
+  "phase": "5.0",
+  "title": "HTML5 Engine (Tokenizer, Tree Builder, Recovery & Arena DOM)",
+  "generated_at_utc": "2026-12-29T06:26:16.991855+00:00",
+  "overall_html_core_status": "PASS",
+  "preservation": {
+    "preserved_crates": 11,
+    "all_no_std_core_alloc": true,
+    "kernel_repo_read_only": true,
+    "cargo_check_x86_64_none_exit": 0,
+    "cargo_check_aep8_app_exit": 0,
+    "cargo_test_workspace_exit": 0,
+    "cargo_test_kernel_v8_1_exit": 0
+  },
+  "abanto_html_modules": [
+    {
+      "file": "abanto-web-engine/crates/abanto-html/src/dom.rs",
+      "lines": 1087,
+      "std_violation": false
+    },
+    {
+      "file": "abanto-web-engine/crates/abanto-html/src/entities.rs",
+      "lines": 251,
+      "std_violation": false
+    },
+    {
+      "file": "abanto-web-engine/crates/abanto-html/src/lib.rs",
+      "lines": 176,
+      "std_violation": false
+    },
+    {
+      "file": "abanto-web-engine/crates/abanto-html/src/tokenizer.rs",
+      "lines": 1200,
+      "std_violation": false
+    },
+    {
+      "file": "abanto-web-engine/crates/abanto-html/src/tree_builder.rs",
+      "lines": 1809,
+      "std_violation": false
+    }
+  ],
+  "test_execution": {
+    "workspace_total_passed": 62,
+    "workspace_total_failed": 0,
+    "workspace_with_kernel_v8_1_passed": 55,
+    "html_unit_tests": {
+      "suite": "abanto-html",
+      "passed": 6,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "tests::parses_dom_and_raw_style_and_script",
+          "status": "ok"
+        },
+        {
+          "name": "tests::dom_traversal_mutation_selector_and_serialization",
+          "status": "ok"
+        },
+        {
+          "name": "tests::tokenizer_handles_attrs_entities_comments_and_doctype",
+          "status": "ok"
+        },
+        {
+          "name": "tests::tree_builder_implicit_structure_and_p_autoclosing",
+          "status": "ok"
+        },
+        {
+          "name": "tests::tree_builder_adoption_agency_formatting_recovery",
+          "status": "ok"
+        },
+        {
+          "name": "tests::tree_builder_table_implicit_tbody_and_foster_parenting",
+          "status": "ok"
+        }
+      ]
+    },
+    "whatwg_integration_tests": {
+      "suite": "whatwg-html-tests",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "whatwg_tokenizer_edge_cases",
+          "status": "ok"
+        },
+        {
+          "name": "dom_full_lifecycle_fragment_and_serialization",
+          "status": "ok"
+        },
+        {
+          "name": "whatwg_tree_construction_suite",
+          "status": "ok"
+        }
+      ]
+    },
+    "suites": [
+      {
+        "suite": "abanto-css",
+        "passed": 1,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "tests::resolves_specificity_and_vars",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-html",
+        "passed": 6,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "tests::parses_dom_and_raw_style_and_script",
+            "status": "ok"
+          },
+          {
+            "name": "tests::dom_traversal_mutation_selector_and_serialization",
+            "status": "ok"
+          },
+          {
+            "name": "tests::tokenizer_handles_attrs_entities_comments_and_doctype",
+            "status": "ok"
+          },
+          {
+            "name": "tests::tree_builder_implicit_structure_and_p_autoclosing",
+            "status": "ok"
+          },
+          {
+            "name": "tests::tree_builder_adoption_agency_formatting_recovery",
+            "status": "ok"
+          },
+          {
+            "name": "tests::tree_builder_table_implicit_tbody_and_foster_parenting",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "whatwg-html-tests",
+        "passed": 3,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "whatwg_tokenizer_edge_cases",
+            "status": "ok"
+          },
+          {
+            "name": "dom_full_lifecycle_fragment_and_serialization",
+            "status": "ok"
+          },
+          {
+            "name": "whatwg_tree_construction_suite",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-js",
+        "passed": 4,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "es2023_runtime::tests::class_inheritance_async_exceptions_and_dom_bridge",
+            "status": "ok"
+          },
+          {
+            "name": "es2023_runtime::tests::gc_cycle_guard_closure_shadowing_and_circular_modules",
+            "status": "ok"
+          },
+          {
+            "name": "es_core::tests::gc_prototype_promise_and_module_graph",
+            "status": "ok"
+          },
+          {
+            "name": "tests::vm_arithmetic_and_lexer",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-kernel-hal",
+        "passed": 10,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "abi_v8_3_readiness::tests::app_context_v2_layout_and_alignment_invariants",
+            "status": "ok"
+          },
+          {
+            "name": "abi_v8_3_readiness::tests::app_context_v2_tail_full_negotiation_and_missing_optional_caps",
+            "status": "ok"
+          },
+          {
+            "name": "abi_v8_3_readiness::tests::invalid_structure_sizes_and_versions_are_rejected",
+            "status": "ok"
+          },
+          {
+            "name": "abi_v8_3_readiness::tests::invalid_capability_handles_ownership_and_revocation",
+            "status": "ok"
+          },
+          {
+            "name": "abi_v8_3_readiness::tests::legacy_app_context_v82_negotiates_cleanly_without_tail",
+            "status": "ok"
+          },
+          {
+            "name": "memory_budget::tests::fixed_collections_enforce_bounds_without_heap",
+            "status": "ok"
+          },
+          {
+            "name": "abi_v8_3_readiness::tests::malformed_ipc_input_and_audio_bounds_checks",
+            "status": "ok"
+          },
+          {
+            "name": "memory_budget::tests::static_allocator_reuses_coalesces_and_recovers_from_oom",
+            "status": "ok"
+          },
+          {
+            "name": "memory_budget::tests::ring3_guards_and_ledger_enforce_security_and_budgets",
+            "status": "ok"
+          },
+          {
+            "name": "tests::hal_error_equality",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-layout",
+        "passed": 2,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "grid_pos::tests::grid_tracks_positioning_and_media_queries",
+            "status": "ok"
+          },
+          {
+            "name": "tests::computes_flex_row_and_hit_tests",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-media",
+        "passed": 4,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "audio_rfc_check::tests::audio_rfc_ring_wraparound_and_layout",
+            "status": "ok"
+          },
+          {
+            "name": "av_sync::tests::av_sync_decisions_and_codec_registry",
+            "status": "ok"
+          },
+          {
+            "name": "image_formats::tests::parses_gif_jpeg_and_svg_dimensions",
+            "status": "ok"
+          },
+          {
+            "name": "tests::validates_drm_gate_and_crc",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-net",
+        "passed": 15,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "crypto_pk::tests::chacha20_poly1305_rfc8439_and_aes128_gcm_roundtrip",
+            "status": "ok"
+          },
+          {
+            "name": "crypto_pk::tests::sha384_and_sha512_fips_vectors",
+            "status": "ok"
+          },
+          {
+            "name": "dns::tests::builds_and_parses_dns_query",
+            "status": "ok"
+          },
+          {
+            "name": "http::tests::parses_http_response_and_relative_urls",
+            "status": "ok"
+          },
+          {
+            "name": "inflate::tests::decompresses_stored_deflate_and_gzip",
+            "status": "ok"
+          },
+          {
+            "name": "phase3_net::tests::der_redirect_hpack_and_inflate_stored",
+            "status": "ok"
+          },
+          {
+            "name": "tests::roundtrips_http2_quic_ws_and_cookies",
+            "status": "ok"
+          },
+          {
+            "name": "tls13::tests::tls13_connection_instantiation_and_record_crypto",
+            "status": "ok"
+          },
+          {
+            "name": "tls_h2_codec::tests::hmac_sha256_rfc4231_and_hkdf_rfc5869_vectors",
+            "status": "ok"
+          },
+          {
+            "name": "tls_h2_codec::tests::protocol_boundaries_and_malformed_inputs",
+            "status": "ok"
+          },
+          {
+            "name": "tls_h2_codec::tests::sha256_fips_180_4_multiple_boundaries",
+            "status": "ok"
+          },
+          {
+            "name": "tls_h2_codec::tests::sha256_fips_vector_hpack_quic_and_gzip",
+            "status": "ok"
+          },
+          {
+            "name": "crypto_pk::tests::hkdf_expand_rfc5869_and_x25519_rfc7748",
+            "status": "ok"
+          },
+          {
+            "name": "x509::tests::wildcard_hostname_matching_rules",
+            "status": "ok"
+          },
+          {
+            "name": "x509::tests::loads_real_system_root_cas_and_verifies_self_signatures",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-render",
+        "passed": 3,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "compositor_v2::tests::viewport_culling_z_sort_and_dirty_tiles",
+            "status": "ok"
+          },
+          {
+            "name": "text_shaping::tests::segments_bengali_and_latin_runs",
+            "status": "ok"
+          },
+          {
+            "name": "tests::renders_fill_rect_and_blends_alpha",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-runtime",
+        "passed": 1,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "tests::microtasks_and_storage_isolation",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-sdk",
+        "passed": 6,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "browser_shell::tests::multi_tab_shell_navigation_history_and_events",
+            "status": "ok"
+          },
+          {
+            "name": "runtime_pipeline::tests::end_to_end_12_stage_render_and_gpu_present",
+            "status": "ok"
+          },
+          {
+            "name": "runtime_pipeline::tests::navigation_trace_honestly_reports_unbound_ring3_network",
+            "status": "ok"
+          },
+          {
+            "name": "runtime_pipeline::tests::js_dom_mutation_and_event_dispatch_and_isolation",
+            "status": "ok"
+          },
+          {
+            "name": "tests::end_to_end_html_css_layout_render_abi",
+            "status": "ok"
+          },
+          {
+            "name": "runtime_pipeline::tests::promise_microtask_drain_timeout_and_gc_diagnostics",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "live-browser-integration",
+        "passed": 1,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "live_browser_acceptance_pipeline",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "zero-heap-ring3-tests",
+        "passed": 5,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "incremental_tricolor_js_gc_and_vm_quotas_enforce_bounds",
+            "status": "ok"
+          },
+          {
+            "name": "fixed_collections_and_ten_subsystem_budgets_work_independently",
+            "status": "ok"
+          },
+          {
+            "name": "ring3_pointer_wx_and_stack_canary_guards_reject_violations",
+            "status": "ok"
+          },
+          {
+            "name": "static_free_list_allocator_coalesces_aligns_and_recovers_from_oom",
+            "status": "ok"
+          },
+          {
+            "name": "parser_layout_render_media_wasm_net_and_runtime_enforce_limits",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "suite": "abanto-wasm",
+        "passed": 1,
+        "failed": 0,
+        "tests": [
+          {
+            "name": "tests::executes_i32_add_and_mem_roundtrip",
+            "status": "ok"
+          }
+        ]
+      }
+    ]
+  },
+  "specification_matrix": [
+    {
+      "component": "HTML Tokenizer State Machine",
+      "status": "PASS",
+      "evidence": "Data, RCDATA, RAWTEXT, ScriptData, Plaintext, TagOpen/EndTagOpen/TagName, all attribute quoting states, duplicate attribute guard, SelfClosingStartTag, Comments (incl. --!>), DOCTYPE PUBLIC/SYSTEM."
+    },
+    {
+      "component": "Character References (Numeric + Named Entities)",
+      "status": "PARTIAL",
+      "evidence": "Full WHATWG WIN-1252 C1 (0x80..=0x9F) + null/surrogate/out-of-range U+FFFD mapping + 78 common named entities + legacy semicolon-less rules. Full ~2,231-entry named entity trie is NOT_IMPLEMENTED."
+    },
+    {
+      "component": "Tree Builder Insertion Modes & Recovery",
+      "status": "PARTIAL",
+      "evidence": "Initial/BeforeHtml/BeforeHead/InHead/AfterHead/InBody/Text/InTable/InTableBody/InRow/InCell/InCaption/AfterBody/AfterAfterBody, QuirksMode detection, <p>/heading/<li>/<dt>/<dd> implicit closing, Adoption Agency, foster parenting."
+    },
+    {
+      "component": "DOM API (Node, Document, Element, Text)",
+      "status": "PASS",
+      "evidence": "Arena-indexed slots preserving downstream NodeId stability, traversal, classList, split_text/normalize, cycle-safe mutations, querySelector/querySelectorAll/closest, set_inner_html, HTML5 \u00a713.3 serialization."
+    },
+    {
+      "component": "Foreign Content (SVG / MathML) & <template>",
+      "status": "NOT_IMPLEMENTED",
+      "evidence": "Deferred beyond Phase 5.0 HTML core scope."
+    },
+    {
+      "component": "Charset Sniffing & Speculative document.write",
+      "status": "NOT_IMPLEMENTED",
+      "evidence": "Input assumes UTF-8 &str; byte-stream transcoding deferred."
+    },
+    {
+      "component": "Live QEMU / Real Website Execution",
+      "status": "NOT_TESTED",
+      "evidence": "Requires QEMU binary + Kernel V8.3 ABI + Phase 5.1+ CSS/Layout/Network/JS integration."
+    }
+  ],
+  "incomplete_html_standards": [
+    "Full WHATWG ~2,231-entry named character reference trie (78 frequent entities covered)",
+    "Foreign content insertion rules for <svg> and <math> namespaces",
+    "<template> insertion mode and inert fragment document ownership",
+    "<select> / <optgroup> / <colgroup> / <frameset> specialized insertion modes",
+    "Byte-stream BOM / <meta charset> encoding prescanner and ISO-8859/Windows-1252 decoder",
+    "Re-entrant document.write() speculative script tokenization",
+    "Shadow DOM, Custom Elements & HTMLFormControl constraint validation interfaces"
+  ],
+  "phase_5_1_css_readiness": [
+    "Element parent/sibling/child traversal ready for >, +, ~ combinators",
+    "Document.quirks_mode exposed for CSS unitless length & hashless color quirks",
+    "doc.query_by_tag(\"link\") + attr(\"rel\") + attr(\"href\") ready for external stylesheet fetching",
+    "Lowercase attribute normalization & entity-decoded class_list / style attributes verified"
+  ]
+}

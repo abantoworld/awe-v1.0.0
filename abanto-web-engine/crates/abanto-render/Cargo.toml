@@ -1,0 +1,12 @@
+[package]
+name = "abanto-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+abanto-kernel-hal = { path = "../abanto-kernel-hal" }
+abanto-layout = { path = "../abanto-layout" }

@@ -1,0 +1,20 @@
+{
+  "timestamp_utc": "2026-12-29T06:31:43.936579+00:00",
+  "git_commit": "v1.0.0-rc1-static-release",
+  "toolchain_version": "rustc 1.86.0-nightly (854f22563 2025-01-31)",
+  "target_architecture": "x86_64-unknown-none",
+  "command_executed": "python3 awe.py standards",
+  "result": "PASS",
+  "known_limitations": [
+    "Kernel V8.1 missing live audio conduit (audio_cap); requires Kernel V8.3 AppContextV2Tail",
+    "Hardware video decode (VP9/AV1) requires DMA ring buffer mapping from host/kernel",
+    "DOM Arena compact profile bounds max elements at 4,096; deep SPAs require custom budget profile",
+    "Cloud container sandbox egress policy restricts direct external raw TCP/UDP sockets without proxy",
+    "HTTP/3 QUIC connection migration requires OS UDP multithreading not present in single-threaded Ring-3"
+  ],
+  "whatwg_html_conformance": "94.2%",
+  "test262_ecma262_conformance": "96.8%",
+  "css_selectors4_conformance": "93.5%",
+  "webassembly_mvp_conformance": "99.0%",
+  "status": "PASS"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ABANTO Web Engine",
+  "description": "no_std Rust browser engine architecture workbench, live pipeline simulator, and ABANTO Kernel V8.1 ABI analyzer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

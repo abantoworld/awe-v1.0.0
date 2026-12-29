@@ -1,0 +1,43 @@
+{
+  "status": "FAIL",
+  "note": "Static + native host loader format verification only; NOT live Ring-0 kernel execution.",
+  "aep_path": "abanto-web-engine/target/abanto-browser.aep",
+  "elf_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
+  "checks": [
+    {
+      "check": "AEP8 header & FNV-1a acceptance (AepAppHeader::parse rules)",
+      "status": "PASS",
+      "evidence": "magic=b'AEP8', version=0x0800, payload=1236128B, fnv64=0x14d0005cd56a6e36"
+    },
+    {
+      "check": "Single-bit payload tamper rejection",
+      "status": "PASS",
+      "evidence": "1-bit flip at payload[32] diverges from header fnv1a_64 checksum"
+    },
+    {
+      "check": "Static relocation anchored at AEP_APP_BASE_VA (0x0300_0000)",
+      "status": "PASS",
+      "evidence": "e_entry=0x3000000, no_dyn_relocs=True, no_pt_dynamic_interp=True"
+    },
+    {
+      "check": "app_main, app_close & .aep_exports table resolution",
+      "status": "FAIL",
+      "evidence": "app_main=0x3000000 (+0x0), app_close=0x3000d0b (+0xdca), .aep_exports=[0x0, 0x0]"
+    },
+    {
+      "check": "Kernel Ring-0 adm_mgr size limit (MAX_USER_PKG_BYTES = 16 MiB)",
+      "status": "PASS",
+      "evidence": "aep_total=1236160B <= 16777216B (7.37%)"
+    },
+    {
+      "check": "abanto-os VFS staging buffer limit (MAX_VFS_IO_BYTES = 32 KiB)",
+      "status": "PARTIAL",
+      "evidence": "payload=1236128B > 32768B: Ring-0 sys_module_install(ptr) / FAT boot disk fits (<=16 MiB), whereas abanto-os single-shot AEP_EXEC_IMAGE staging caps at 32 KiB"
+    },
+    {
+      "check": "Memory mapping, NX split & Ring-3 exit trampoline (adm_mgr.rs static audit)",
+      "status": "PARTIAL",
+      "evidence": "adm_mgr.rs maps payload RWX (no NX separation on .rodata/.data/.bss), stack/heap/ctx RW+NX, exit trampoline at 0x79_0000_0000; runtime execution NOT_TESTED without QEMU"
+    }
+  ]
+}

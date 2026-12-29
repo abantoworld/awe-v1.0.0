@@ -1,0 +1,12 @@
+[package]
+name = "abanto-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+abanto-kernel-hal = { path = "../abanto-kernel-hal" }
+abanto-net = { path = "../abanto-net" }

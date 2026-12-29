@@ -1,0 +1,20 @@
+{
+  "magic": "AEP8",
+  "version": "0x0800",
+  "app_id": "0x00a1",
+  "app_rev": 1,
+  "window_flags": 1,
+  "entry_offset": "0x0",
+  "exit_offset": "0xdca",
+  "payload_size_bytes": 1236128,
+  "header_size_bytes": 32,
+  "total_size_bytes": 1236160,
+  "fnv1a_64": "0x14d0005cd56a6e36",
+  "header_verified": true,
+  "init_size_bytes": 1236128,
+  "bss_size_bytes": 0,
+  "base_va": "0x0000000003000000",
+  "elf_path": "abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app",
+  "aep_path": "abanto-web-engine/target/abanto-browser.aep",
+  "format": "AEP8-LEGACY-v1 (unencrypted flat PT_LOAD)"
+}

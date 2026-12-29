@@ -1,0 +1,19 @@
+{
+  "status": "NOT_TESTED",
+  "qemu_installed": false,
+  "kernel_images_present": false,
+  "reason": "qemu-system-x86_64 is not installed in this environment",
+  "serial_log_path": "reports/phase4_4_qemu_serial.log",
+  "loader_check_path": "reports/phase4_4_aep8_loader_check.json",
+  "aep_artifact": "abanto-web-engine/target/abanto-browser.aep",
+  "kernel_dir": "/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0",
+  "expected_boot_markers": [
+    "[AEP] Installed slot",
+    "[awe] app_main entered (AEP8 Ring-3, #![no_std])",
+    "[awe] GAP: AppContext omits net_sock_cap, ipc_cap, input_cap, audio_cap",
+    "[awe] app_close invoked; resetting Ring-3 arena",
+    "[FAULT #PF]"
+  ],
+  "reproducible_build_command": "RUSTFLAGS=\"-C relocation-model=static -C no-redzone=yes -C target-feature=-mmx,-sse,-sse2,+soft-float -C link-arg=-T/app/applet/abanto-web-engine/runtime/abanto-browser-app/app-aep.ld\" cargo build --release --manifest-path /app/applet/abanto-web-engine/runtime/abanto-browser-app/Cargo.toml --target x86_64-unknown-none && python3 /app/applet/tools/pack_aep.py --elf /app/applet/abanto-web-engine/runtime/abanto-browser-app/target/x86_64-unknown-none/release/abanto-browser-app --out /app/applet/abanto-web-engine/target/abanto-browser.aep",
+  "reproducible_qemu_command": "qemu-system-x86_64 -machine pc -cpu Skylake-Server,+pku -vga none -device virtio-gpu-pci -m 1024M -smp 4 -drive format=raw,file=/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0/target/abanto.img -drive file=/tmp/abanto-kernel-v8.1/abanto-kernel-v8.0/target/nvme.img,if=none,id=nvm,format=raw -device nvme,serial=ABANTO01,drive=nvm -netdev user,id=n0 -device e1000e,netdev=n0 -device qemu-xhci -device usb-kbd -device usb-mouse -boot c -serial stdio -no-reboot"
+}

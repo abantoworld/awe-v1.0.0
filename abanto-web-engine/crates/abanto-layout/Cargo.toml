@@ -1,0 +1,12 @@
+[package]
+name = "abanto-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+abanto-html = { path = "../abanto-html" }
+abanto-css = { path = "../abanto-css" }

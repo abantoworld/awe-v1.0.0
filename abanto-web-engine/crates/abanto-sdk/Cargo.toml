@@ -1,0 +1,20 @@
+[package]
+name = "abanto-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+abanto-kernel-hal = { path = "../abanto-kernel-hal" }
+abanto-html = { path = "../abanto-html" }
+abanto-css = { path = "../abanto-css" }
+abanto-layout = { path = "../abanto-layout" }
+abanto-render = { path = "../abanto-render" }
+abanto-js = { path = "../abanto-js" }
+abanto-wasm = { path = "../abanto-wasm" }
+abanto-net = { path = "../abanto-net" }
+abanto-runtime = { path = "../abanto-runtime" }
+abanto-media = { path = "../abanto-media" }
