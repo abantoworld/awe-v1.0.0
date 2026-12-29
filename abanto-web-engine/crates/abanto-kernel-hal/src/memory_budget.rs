@@ -244,6 +244,67 @@ impl BudgetProfile {
             ],
         }
     }
+
+    /// Dynamic 128 MiB browser-grade profile backed by `sys_mmap` page arenas (`awe.adm`).
+    /// Raises DOM / Layout / DisplayList limits to 65,536+ objects.
+    pub const fn desktop_dynamic_128mib() -> Self {
+        Self {
+            budgets_bytes: [
+                8 * 1024 * 1024,  // HtmlParser
+                16 * 1024 * 1024, // Dom (65,536+ nodes)
+                8 * 1024 * 1024,  // Cssom
+                8 * 1024 * 1024,  // JsVm
+                24 * 1024 * 1024, // JsGc
+                12 * 1024 * 1024, // LayoutEngine
+                16 * 1024 * 1024, // DisplayList & Compositor
+                20 * 1024 * 1024, // Image/Video/Font Decoder
+                8 * 1024 * 1024,  // Networking & Cookies
+                8 * 1024 * 1024,  // WasmRuntime
+            ],
+            object_limits: [
+                262_144, // HTML tokens/ops
+                65_536,  // DOM nodes
+                32_768,  // CSS rules/vars
+                16_384,  // JS VM stack frames/vals
+                65_536,  // JS GC live objects
+                65_536,  // Layout boxes
+                65_536,  // Display commands
+                4_096,   // Decoded image/media/font surfaces
+                4_096,   // Cookies / active streams
+                8_192,   // WASM stack/frames
+            ],
+        }
+    }
+
+    /// High-capacity 512 MiB dynamic arena ceiling for heavy SPA & media workloads.
+    pub const fn desktop_dynamic_512mib() -> Self {
+        Self {
+            budgets_bytes: [
+                32 * 1024 * 1024, // HtmlParser
+                64 * 1024 * 1024, // Dom (131,072+ nodes)
+                32 * 1024 * 1024, // Cssom
+                32 * 1024 * 1024, // JsVm
+                96 * 1024 * 1024, // JsGc
+                48 * 1024 * 1024, // LayoutEngine
+                64 * 1024 * 1024, // DisplayList & Compositor
+                80 * 1024 * 1024, // Image/Video/Font Decoder
+                32 * 1024 * 1024, // Networking & Cookies
+                32 * 1024 * 1024, // WasmRuntime
+            ],
+            object_limits: [
+                1_048_576, // HTML tokens/ops
+                131_072,   // DOM nodes
+                65_536,    // CSS rules/vars
+                32_768,    // JS VM stack frames/vals
+                131_072,   // JS GC live objects
+                131_072,   // Layout boxes
+                131_072,   // Display commands
+                16_384,    // Decoded image/media/font surfaces
+                16_384,    // Cookies / active streams
+                16_384,    // WASM stack/frames
+            ],
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -829,6 +890,389 @@ unsafe impl<const N: usize> GlobalAlloc for StaticFreeListAllocator<N> {
         }
 
         unsafe { self.coalesce_free_list() };
+        self.live_bytes.fetch_sub(freed_size, Ordering::AcqRel);
+        self.dealloc_calls.fetch_add(1, Ordering::Relaxed);
+        self.release_lock();
+    }
+}
+
+// ============================================================================
+// Dynamic Kernel Page Arena `GlobalAlloc` (128 MiB -> 512 MiB via `sys_mmap`)
+// ============================================================================
+
+/// Callback returning `(page_aligned_ptr, actual_bytes)` from the kernel (`sys_mmap`).
+/// Returns `(core::ptr::null_mut(), 0)` on exhaustion or unsupported host target.
+pub type KernelPageProviderFn = fn(requested_bytes: usize) -> (*mut u8, usize);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DynamicArenaTelemetry {
+    pub bootstrap_bytes: usize,
+    pub mapped_capacity_bytes: usize,
+    pub max_capacity_bytes: usize,
+    pub live_bytes: usize,
+    pub peak_bytes: usize,
+    pub grow_calls: usize,
+    pub total_alloc_calls: usize,
+    pub total_dealloc_calls: usize,
+    pub failed_alloc_calls: usize,
+}
+
+/// Pure `#![no_std]` coalescing free-list `GlobalAlloc` that starts with a small static
+/// bootstrap `.bss` region and dynamically grows by requesting 4 MiB+ RW+NX chunks from
+/// `abanto-kernel-v8.1` (`sys_mmap`) up to `max_capacity_bytes` (128 MiB default, 512 MiB ceiling).
+#[repr(C, align(16))]
+pub struct DynamicPageArenaAllocator<const BOOTSTRAP: usize> {
+    lock: AtomicBool,
+    initialized: AtomicBool,
+    head: UnsafeCell<Option<*mut BlockHeader>>,
+    page_provider: UnsafeCell<Option<KernelPageProviderFn>>,
+    max_capacity_bytes: AtomicUsize,
+    mapped_capacity_bytes: AtomicUsize,
+    growth_chunk_bytes: AtomicUsize,
+    grow_calls: AtomicUsize,
+    live_bytes: AtomicUsize,
+    peak_bytes: AtomicUsize,
+    alloc_calls: AtomicUsize,
+    dealloc_calls: AtomicUsize,
+    failed_calls: AtomicUsize,
+    bootstrap_buf: UnsafeCell<[u8; BOOTSTRAP]>,
+}
+
+unsafe impl<const BOOTSTRAP: usize> Sync for DynamicPageArenaAllocator<BOOTSTRAP> {}
+
+impl<const BOOTSTRAP: usize> DynamicPageArenaAllocator<BOOTSTRAP> {
+    pub const fn new(default_max_bytes: usize, growth_chunk_bytes: usize) -> Self {
+        Self {
+            lock: AtomicBool::new(false),
+            initialized: AtomicBool::new(false),
+            head: UnsafeCell::new(None),
+            page_provider: UnsafeCell::new(None),
+            max_capacity_bytes: AtomicUsize::new(default_max_bytes),
+            mapped_capacity_bytes: AtomicUsize::new(BOOTSTRAP),
+            growth_chunk_bytes: AtomicUsize::new(growth_chunk_bytes),
+            grow_calls: AtomicUsize::new(0),
+            live_bytes: AtomicUsize::new(0),
+            peak_bytes: AtomicUsize::new(0),
+            alloc_calls: AtomicUsize::new(0),
+            dealloc_calls: AtomicUsize::new(0),
+            failed_calls: AtomicUsize::new(0),
+            bootstrap_buf: UnsafeCell::new([0u8; BOOTSTRAP]),
+        }
+    }
+
+    pub fn register_page_provider(&self, provider: KernelPageProviderFn, max_bytes: usize) {
+        self.acquire_lock();
+        unsafe {
+            *self.page_provider.get() = Some(provider);
+        }
+        let clamped = max_bytes.max(BOOTSTRAP).min(512 * 1024 * 1024);
+        self.max_capacity_bytes.store(clamped, Ordering::Release);
+        self.release_lock();
+    }
+
+    pub fn telemetry(&self) -> DynamicArenaTelemetry {
+        DynamicArenaTelemetry {
+            bootstrap_bytes: BOOTSTRAP,
+            mapped_capacity_bytes: self.mapped_capacity_bytes.load(Ordering::Acquire),
+            max_capacity_bytes: self.max_capacity_bytes.load(Ordering::Acquire),
+            live_bytes: self.live_bytes.load(Ordering::Acquire),
+            peak_bytes: self.peak_bytes.load(Ordering::Acquire),
+            grow_calls: self.grow_calls.load(Ordering::Acquire),
+            total_alloc_calls: self.alloc_calls.load(Ordering::Acquire),
+            total_dealloc_calls: self.dealloc_calls.load(Ordering::Acquire),
+            failed_alloc_calls: self.failed_calls.load(Ordering::Acquire),
+        }
+    }
+
+    pub fn reset(&self) {
+        self.acquire_lock();
+        self.initialized.store(false, Ordering::Release);
+        unsafe { *self.head.get() = None };
+        self.mapped_capacity_bytes.store(BOOTSTRAP, Ordering::Release);
+        self.live_bytes.store(0, Ordering::Release);
+        self.release_lock();
+    }
+
+    fn acquire_lock(&self) {
+        while self
+            .lock
+            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            core::hint::spin_loop();
+        }
+    }
+
+    fn release_lock(&self) {
+        self.lock.store(false, Ordering::Release);
+    }
+
+    unsafe fn insert_free_block_locked(&self, hdr_ptr: *mut BlockHeader) {
+        let mut prev: Option<*mut BlockHeader> = None;
+        let mut cur = unsafe { *self.head.get() };
+        while let Some(c) = cur {
+            if (c as usize) > (hdr_ptr as usize) {
+                break;
+            }
+            prev = Some(c);
+            cur = unsafe { (*c).next };
+        }
+        unsafe {
+            (*hdr_ptr).next = cur;
+            if let Some(p) = prev {
+                (*p).next = Some(hdr_ptr);
+            } else {
+                *self.head.get() = Some(hdr_ptr);
+            }
+        }
+        unsafe { self.coalesce_free_list_locked() };
+    }
+
+    unsafe fn coalesce_free_list_locked(&self) {
+        let mut cur = unsafe { *self.head.get() };
+        while let Some(node) = cur {
+            let node_ref = unsafe { &mut *node };
+            if let Some(next_ptr) = node_ref.next {
+                let node_end = (node as usize) + node_ref.size;
+                if node_end == (next_ptr as usize) {
+                    let next_ref = unsafe { &mut *next_ptr };
+                    node_ref.size = node_ref.size.saturating_add(next_ref.size);
+                    node_ref.next = next_ref.next;
+                    continue;
+                }
+            }
+            cur = node_ref.next;
+        }
+    }
+
+    unsafe fn ensure_init_locked(&self) {
+        if self.initialized.load(Ordering::Acquire) {
+            return;
+        }
+        let base = self.bootstrap_buf.get() as usize;
+        let aligned = (base + 15) & !15;
+        let lost = aligned - base;
+        let usable = BOOTSTRAP.saturating_sub(lost) & !15;
+        if usable > HEADER_SIZE + 16 {
+            let hdr = aligned as *mut BlockHeader;
+            unsafe {
+                hdr.write(BlockHeader {
+                    size: usable,
+                    next: None,
+                    magic: BLOCK_MAGIC_FREE,
+                    is_free: 1,
+                });
+                *self.head.get() = Some(hdr);
+            }
+        }
+        self.initialized.store(true, Ordering::Release);
+    }
+
+    unsafe fn try_grow_locked(&self, needed_block_bytes: usize) -> bool {
+        let Some(provider) = (unsafe { *self.page_provider.get() }) else {
+            return false;
+        };
+        let mapped = self.mapped_capacity_bytes.load(Ordering::Acquire);
+        let max_cap = self.max_capacity_bytes.load(Ordering::Acquire);
+        if mapped >= max_cap {
+            return false;
+        }
+        let chunk = self
+            .growth_chunk_bytes
+            .load(Ordering::Relaxed)
+            .max(needed_block_bytes + 64)
+            .min(max_cap - mapped);
+        if chunk <= HEADER_SIZE + 32 {
+            return false;
+        }
+        let (ptr, actual_len) = provider(chunk);
+        if ptr.is_null() || actual_len <= HEADER_SIZE + 32 {
+            return false;
+        }
+        let base = ptr as usize;
+        let aligned = (base + 15) & !15;
+        let lost = aligned - base;
+        let usable = actual_len.saturating_sub(lost) & !15;
+        if usable <= HEADER_SIZE + 16 {
+            return false;
+        }
+        let hdr = aligned as *mut BlockHeader;
+        unsafe {
+            hdr.write(BlockHeader {
+                size: usable,
+                next: None,
+                magic: BLOCK_MAGIC_FREE,
+                is_free: 1,
+            });
+            self.insert_free_block_locked(hdr);
+        }
+        self.mapped_capacity_bytes.fetch_add(actual_len, Ordering::AcqRel);
+        self.grow_calls.fetch_add(1, Ordering::Relaxed);
+        true
+    }
+
+    unsafe fn try_alloc_locked(&self, layout: Layout) -> *mut u8 {
+        let align = layout.align().max(16);
+        let req_payload = (layout.size() + 15) & !15;
+        let min_block = HEADER_SIZE + req_payload;
+
+        let mut prev: Option<*mut BlockHeader> = None;
+        let mut cur = unsafe { *self.head.get() };
+
+        while let Some(block_ptr) = cur {
+            let block = unsafe { &mut *block_ptr };
+            let block_addr = block_ptr as usize;
+            let raw_payload_addr = block_addr + HEADER_SIZE;
+            let mut aligned_payload_addr = (raw_payload_addr + align - 1) & !(align - 1);
+            let mut align_pad = aligned_payload_addr - raw_payload_addr;
+            while align_pad > 0 && align_pad < HEADER_SIZE + 16 {
+                aligned_payload_addr = match aligned_payload_addr.checked_add(align) {
+                    Some(v) => v,
+                    None => break,
+                };
+                align_pad = aligned_payload_addr - raw_payload_addr;
+            }
+            let total_needed = align_pad.saturating_add(min_block);
+
+            if block.is_free == 1 && block.size >= total_needed {
+                if align_pad == 0 {
+                    let remainder = block.size - min_block;
+                    let next_free = if remainder >= HEADER_SIZE + 16 {
+                        let split_ptr = (block_addr + min_block) as *mut BlockHeader;
+                        unsafe {
+                            split_ptr.write(BlockHeader {
+                                size: remainder,
+                                next: block.next,
+                                magic: BLOCK_MAGIC_FREE,
+                                is_free: 1,
+                            });
+                        }
+                        block.size = min_block;
+                        Some(split_ptr)
+                    } else {
+                        block.next
+                    };
+                    if let Some(p) = prev {
+                        unsafe { (*p).next = next_free };
+                    } else {
+                        unsafe { *self.head.get() = next_free };
+                    }
+                    block.magic = BLOCK_MAGIC_ALLOC;
+                    block.is_free = 0;
+                    block.next = None;
+                    let live = self.live_bytes.fetch_add(block.size, Ordering::AcqRel) + block.size;
+                    let mut peak = self.peak_bytes.load(Ordering::Relaxed);
+                    while live > peak {
+                        match self.peak_bytes.compare_exchange_weak(
+                            peak,
+                            live,
+                            Ordering::AcqRel,
+                            Ordering::Relaxed,
+                        ) {
+                            Ok(_) => break,
+                            Err(actual) => peak = actual,
+                        }
+                    }
+                    self.alloc_calls.fetch_add(1, Ordering::Relaxed);
+                    return (block_addr + HEADER_SIZE) as *mut u8;
+                } else if align_pad >= HEADER_SIZE + 16 && block.size >= align_pad + min_block {
+                    let alloc_hdr = (block_addr + align_pad) as *mut BlockHeader;
+                    let remainder = block.size - align_pad - min_block;
+                    let tail_next = if remainder >= HEADER_SIZE + 16 {
+                        let tail_ptr = (block_addr + align_pad + min_block) as *mut BlockHeader;
+                        unsafe {
+                            tail_ptr.write(BlockHeader {
+                                size: remainder,
+                                next: block.next,
+                                magic: BLOCK_MAGIC_FREE,
+                                is_free: 1,
+                            });
+                            alloc_hdr.write(BlockHeader {
+                                size: min_block,
+                                next: None,
+                                magic: BLOCK_MAGIC_ALLOC,
+                                is_free: 0,
+                            });
+                        }
+                        Some(tail_ptr)
+                    } else {
+                        unsafe {
+                            alloc_hdr.write(BlockHeader {
+                                size: block.size - align_pad,
+                                next: None,
+                                magic: BLOCK_MAGIC_ALLOC,
+                                is_free: 0,
+                            });
+                        }
+                        block.next
+                    };
+                    block.size = align_pad;
+                    block.next = tail_next;
+                    let added = unsafe { (*alloc_hdr).size };
+                    let live = self.live_bytes.fetch_add(added, Ordering::AcqRel) + added;
+                    let mut peak = self.peak_bytes.load(Ordering::Relaxed);
+                    while live > peak {
+                        match self.peak_bytes.compare_exchange_weak(
+                            peak,
+                            live,
+                            Ordering::AcqRel,
+                            Ordering::Relaxed,
+                        ) {
+                            Ok(_) => break,
+                            Err(actual) => peak = actual,
+                        }
+                    }
+                    self.alloc_calls.fetch_add(1, Ordering::Relaxed);
+                    return aligned_payload_addr as *mut u8;
+                }
+            }
+            prev = Some(block_ptr);
+            cur = block.next;
+        }
+        core::ptr::null_mut()
+    }
+}
+
+unsafe impl<const BOOTSTRAP: usize> GlobalAlloc for DynamicPageArenaAllocator<BOOTSTRAP> {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if layout.size() == 0 {
+            return layout.align().max(16) as *mut u8;
+        }
+        self.acquire_lock();
+        unsafe { self.ensure_init_locked() };
+        let mut ptr = unsafe { self.try_alloc_locked(layout) };
+        if ptr.is_null() {
+            let need = layout.size().saturating_add(layout.align()).saturating_add(HEADER_SIZE * 2);
+            if unsafe { self.try_grow_locked(need) } {
+                ptr = unsafe { self.try_alloc_locked(layout) };
+            }
+        }
+        if ptr.is_null() {
+            self.failed_calls.fetch_add(1, Ordering::Relaxed);
+        }
+        self.release_lock();
+        ptr
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if ptr.is_null() || layout.size() == 0 {
+            return;
+        }
+        let addr = ptr as usize;
+        if addr < HEADER_SIZE {
+            return;
+        }
+        self.acquire_lock();
+        let hdr_ptr = (addr - HEADER_SIZE) as *mut BlockHeader;
+        let hdr = unsafe { &mut *hdr_ptr };
+        if hdr.magic != BLOCK_MAGIC_ALLOC || hdr.is_free != 0 {
+            self.release_lock();
+            return;
+        }
+        let freed_size = hdr.size;
+        hdr.magic = BLOCK_MAGIC_FREE;
+        hdr.is_free = 1;
+        unsafe { self.insert_free_block_locked(hdr_ptr) };
         self.live_bytes.fetch_sub(freed_size, Ordering::AcqRel);
         self.dealloc_calls.fetch_add(1, Ordering::Relaxed);
         self.release_lock();

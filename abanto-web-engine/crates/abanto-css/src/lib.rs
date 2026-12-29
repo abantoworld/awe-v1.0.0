@@ -107,6 +107,7 @@ pub enum DisplayMode {
     Block,
     Inline,
     Flex,
+    Grid,
     None,
 }
 
@@ -114,6 +115,11 @@ pub enum DisplayMode {
 pub struct ComputedStyle {
     pub display: DisplayMode,
     pub flex_column: bool,
+    pub flex_wrap: bool,
+    pub flex_grow: f32,
+    pub justify_content: u8, // 0=start, 1=center, 2=end, 3=space-between, 4=space-around
+    pub align_items: u8,     // 0=stretch, 1=start, 2=center, 3=end
+    pub grid_cols: u8,       // parsed repeat/column count for display:grid (0 = auto)
     pub gap_px: f32,
     pub color_argb: u32,
     pub bg_argb: u32,
@@ -131,6 +137,11 @@ impl Default for ComputedStyle {
         Self {
             display: DisplayMode::Block,
             flex_column: false,
+            flex_wrap: false,
+            flex_grow: 0.0,
+            justify_content: 0,
+            align_items: 0,
+            grid_cols: 0,
             gap_px: 0.0,
             color_argb: 0xFF0F172A,
             bg_argb: 0x00000000,
@@ -218,9 +229,9 @@ fn strip_comments(css: &str) -> String {
     out
 }
 
-pub const MAX_CSS_RULES: usize = 2_048;
-pub const MAX_CSS_VARS: usize = 512;
-pub const MAX_STYLE_DEPTH: usize = 128;
+pub const MAX_CSS_RULES: usize = 32_768;
+pub const MAX_CSS_VARS: usize = 4_096;
+pub const MAX_STYLE_DEPTH: usize = 256;
 
 pub fn try_parse_stylesheet(css: &str, max_rules: usize) -> Result<Vec<Rule>, &'static str> {
     let clean = strip_comments(css);
@@ -343,12 +354,51 @@ fn apply_decl(style: &mut ComputedStyle, prop: &str, raw_val: &str, vars: &mut B
     match prop {
         "display" => style.display = match val {
             "none" => DisplayMode::None,
-            "flex" => DisplayMode::Flex,
+            "flex" | "inline-flex" => DisplayMode::Flex,
+            "grid" | "inline-grid" => DisplayMode::Grid,
             "inline" => DisplayMode::Inline,
             _ => DisplayMode::Block,
         },
-        "flex-direction" => style.flex_column = val == "column",
-        "gap" => if let Some(px) = parse_px(val, style.font_size_px) { style.gap_px = px; },
+        "flex-direction" => style.flex_column = val.starts_with("column"),
+        "flex-wrap" => style.flex_wrap = val == "wrap" || val == "wrap-reverse",
+        "flex-grow" => {
+            if let Ok(g) = val.parse::<f32>() {
+                style.flex_grow = g.max(0.0);
+            }
+        }
+        "flex" => {
+            if let Some(first) = val.split_ascii_whitespace().next() {
+                if let Ok(g) = first.parse::<f32>() {
+                    style.flex_grow = g.max(0.0);
+                }
+            }
+        }
+        "justify-content" => style.justify_content = match val {
+            "center" => 1,
+            "flex-end" | "end" | "right" => 2,
+            "space-between" => 3,
+            "space-around" | "space-evenly" => 4,
+            _ => 0,
+        },
+        "align-items" => style.align_items = match val {
+            "flex-start" | "start" => 1,
+            "center" => 2,
+            "flex-end" | "end" => 3,
+            _ => 0,
+        },
+        "grid-template-columns" => {
+            if let Some(inner) = val.strip_prefix("repeat(").and_then(|s| s.split(',').next()) {
+                if let Ok(n) = inner.trim().parse::<u8>() {
+                    style.grid_cols = n.max(1);
+                }
+            } else {
+                let n = val.split_ascii_whitespace().count();
+                if n > 0 {
+                    style.grid_cols = n.min(255) as u8;
+                }
+            }
+        }
+        "gap" | "column-gap" | "row-gap" => if let Some(px) = parse_px(val.split_ascii_whitespace().next().unwrap_or(val), style.font_size_px) { style.gap_px = px; },
         "color" => if let Some(c) = parse_color(val) { style.color_argb = c; },
         "background" | "background-color" => if let Some(c) = parse_color(val) { style.bg_argb = c; },
         "border-color" => if let Some(c) = parse_color(val) { style.border_argb = c; },

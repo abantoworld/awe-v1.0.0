@@ -13,11 +13,14 @@ use alloc::vec::Vec;
 use abanto_kernel_hal::HalError;
 
 pub mod image_formats;
+pub mod image_decoders;
+pub mod truetype_font;
 pub mod av_sync;
 pub mod audio_rfc_check;
 pub mod mp4_mse;
 pub mod wav_pcm;
 pub mod codec_pipeline;
+pub mod software_av;
 
 pub struct DecodedImage {
     pub width: u32,
@@ -251,13 +254,7 @@ fn paeth_predictor(a: u8, b: u8, c: u8) -> u8 {
 }
 
 pub fn decode_image_auto(bytes: &[u8]) -> Result<DecodedImage, &'static str> {
-    if bytes.len() > 8 && bytes[..8] == PNG_SIGNATURE {
-        decode_png(bytes)
-    } else if bytes.len() > 2 && bytes[0] == b'B' && bytes[1] == b'M' {
-        decode_bmp_24(bytes)
-    } else {
-        Err("unrecognized image format (expected PNG or BMP)")
-    }
+    image_decoders::decode_image_modern(bytes)
 }
 
 /// Evaluates whether a requested EME/DRM key system can be satisfied without proprietary licenses.

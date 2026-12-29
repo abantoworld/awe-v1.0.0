@@ -22,13 +22,14 @@ use abanto_abi::net_socket::{NetDispatchFn, NetIpAddr, NetProto, NetSocketOp, Ne
 use abanto_abi::syscall::{sys_console_write, sys_exit, sys_query_clock, sys_yield};
 use abanto_abi::ABANTO_ABI_MAGIC;
 use abanto_kernel_hal::abi_v8_3_live::{
-    sys_audio_submit, sys_grant_map_v83, AbantoAweFramebuffer, ADM_DYNAMIC_ID_BASE,
-    ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK, AWE_SERVICE_NAME, AWE_SERVICE_NAME_CSTR,
-    GRANT_RIGHT_READ, GRANT_RIGHT_WRITE,
+    request_kernel_pages, sys_audio_submit, sys_grant_map_v83, AbantoAweFramebuffer,
+    ADM_DYNAMIC_ID_BASE, ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK, AWE_SERVICE_NAME,
+    AWE_SERVICE_NAME_CSTR, DYNAMIC_ARENA_CHUNK_BYTES, DYNAMIC_ARENA_DEFAULT_BYTES,
+    DYNAMIC_ARENA_MAX_BYTES, GRANT_RIGHT_READ, GRANT_RIGHT_WRITE,
 };
 use abanto_kernel_hal::abi_v8_3_readiness::OptionalCapStatus;
 use abanto_kernel_hal::memory_budget::{
-    validate_ring3_user_ptr, BudgetProfile, MemoryLedger, StackGuard, StaticFreeListAllocator,
+    validate_ring3_user_ptr, BudgetProfile, DynamicPageArenaAllocator, MemoryLedger, StackGuard,
 };
 use abanto_kernel_hal::{HalError, NetCapabilityPolicy, NetDevice, PlatformClock};
 use abanto_net::http::fetch_url_with_policy;
@@ -43,11 +44,20 @@ pub const AWE_PCI_DEVICE: u16 = 0xAE01; // ABANTO Web Engine v1
 pub const MAX_AWE_SESSIONS: usize = 8;
 pub const AWE_SHARED_SURFACE_BASE_VA: u64 = 0x0000_0040_0000_0000;
 
-/// Exact 2 MiB Ring-3 static coalescing `.bss` pool (matches `BudgetProfile::ring3_compact()`).
-const ARENA_BYTES: usize = 2 * 1024 * 1024;
+/// Compact 256 KiB bootstrap `.bss` region; grows dynamically via kernel `sys_mmap`
+/// (`SyscallNumber::Mmap = 33`) from 128 MiB default up to 512 MiB max.
+const BOOTSTRAP_ARENA_BYTES: usize = 256 * 1024;
+
+fn kernel_mmap_provider(requested_bytes: usize) -> (*mut u8, usize) {
+    match request_kernel_pages(requested_bytes) {
+        Ok((ptr, actual)) => (ptr, actual),
+        Err(_) => (core::ptr::null_mut(), 0),
+    }
+}
 
 #[global_allocator]
-static ALLOC: StaticFreeListAllocator<ARENA_BYTES> = StaticFreeListAllocator::new();
+static ALLOC: DynamicPageArenaAllocator<BOOTSTRAP_ARENA_BYTES> =
+    DynamicPageArenaAllocator::new(DYNAMIC_ARENA_DEFAULT_BYTES, DYNAMIC_ARENA_CHUNK_BYTES);
 
 static STACK_GUARD: StackGuard = StackGuard::new(0, 64 * 1024);
 
@@ -471,9 +481,10 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
     let n = AWE_SERVICE_NAME_CSTR.len().min(d.driver_name.len());
     d.driver_name[..n].copy_from_slice(&AWE_SERVICE_NAME_CSTR[..n]);
 
+    ALLOC.register_page_provider(kernel_mmap_provider, DYNAMIC_ARENA_MAX_BYTES);
     let console_cap = d.console_cap.handle;
     let root_store = TrustedRootStore::with_system_roots();
-    let _ledger = MemoryLedger::new(BudgetProfile::ring3_compact());
+    let _ledger = MemoryLedger::new(BudgetProfile::desktop_dynamic_128mib());
 
     let state = unsafe { &mut *core::ptr::addr_of_mut!(AWE_STATE) };
     state.initialized = true;
@@ -501,7 +512,7 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
     console_line(
         console_cap,
         &format!(
-            "[ADM:{}] v1.0 initialized (dynamic_id={} base={} net({})={} gdi({})={} input={} roots={} pool={}B)",
+            "[ADM:{}] v1.0 initialized (dynamic_id={} base={} net({})={} gdi({})={} input={} roots={} bootstrap={}B max_mmap={}MiB)",
             AWE_SERVICE_NAME,
             assigned_id,
             ADM_DYNAMIC_ID_BASE,
@@ -511,7 +522,8 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
             d.gdi_dispatch.is_some(),
             d.input_poll_fn.is_some(),
             state.root_ca_count,
-            ARENA_BYTES
+            BOOTSTRAP_ARENA_BYTES,
+            DYNAMIC_ARENA_MAX_BYTES / (1024 * 1024)
         ),
     );
     0

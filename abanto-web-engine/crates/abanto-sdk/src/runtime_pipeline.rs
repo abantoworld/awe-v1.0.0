@@ -468,7 +468,7 @@ impl IntegratedRuntime {
             try_catch: TryCatchStack::new(),
             listeners: Vec::new(),
             diagnostics,
-            memory_ledger: MemoryLedger::new(BudgetProfile::ring3_compact()),
+            memory_ledger: MemoryLedger::new(BudgetProfile::desktop_dynamic_128mib()),
             document_generation: 0,
             last_trace: None,
             dom_mutations: 0,
@@ -491,7 +491,7 @@ impl IntegratedRuntime {
     ) -> NavigationTrace {
         // Isolate previous document state before loading the next document.
         self.document_generation = self.document_generation.saturating_add(1);
-        self.memory_ledger = MemoryLedger::new(BudgetProfile::ring3_compact());
+        self.memory_ledger = MemoryLedger::new(BudgetProfile::desktop_dynamic_128mib());
         self.listeners.clear();
         self.gc_roots.clear();
         self.microtasks = AsyncMicrotaskQueue::new(256);

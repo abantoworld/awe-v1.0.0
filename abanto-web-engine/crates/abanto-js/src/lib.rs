@@ -14,6 +14,7 @@ use alloc::vec::Vec;
 
 pub mod es_core;
 pub mod es2023_runtime;
+pub mod es2022_builtins;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {

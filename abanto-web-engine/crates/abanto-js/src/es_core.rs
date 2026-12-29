@@ -14,7 +14,7 @@ use crate::Value;
 
 pub type GcId = usize;
 
-pub const DEFAULT_MAX_GC_OBJECTS: usize = 4_096;
+pub const DEFAULT_MAX_GC_OBJECTS: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GcColor {

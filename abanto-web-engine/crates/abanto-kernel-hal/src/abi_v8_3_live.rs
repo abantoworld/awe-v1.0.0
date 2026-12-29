@@ -67,8 +67,21 @@ pub const SYS_GRANT_MAP: u64 = 28;
 pub const SYS_GRANT_REVOKE: u64 = 29;
 pub const SYS_DOORBELL_REGISTER: u64 = 30;
 pub const SYS_DOORBELL_RING: u64 = 31;
+pub const SYS_MMAP: u64 = 33;
+pub const SYS_MUNMAP: u64 = 34;
 pub const SYS_AUDIO_SUBMIT: u64 = 37;
 pub const SYS_LOOKUP_SERVICE: u64 = 38;
+
+/// `sys_mmap` protection and mapping flags (W^X enforced: never `PROT_WRITE | PROT_EXEC`).
+pub const PROT_READ: u64 = 0x1;
+pub const PROT_WRITE: u64 = 0x2;
+pub const MAP_PRIVATE: u64 = 0x02;
+pub const MAP_ANONYMOUS: u64 = 0x20;
+
+/// Dynamic browser arena targets backed by `sys_mmap` (128 MiB default, 512 MiB ceiling).
+pub const DYNAMIC_ARENA_DEFAULT_BYTES: usize = 128 * 1024 * 1024;
+pub const DYNAMIC_ARENA_MAX_BYTES: usize = 512 * 1024 * 1024;
+pub const DYNAMIC_ARENA_CHUNK_BYTES: usize = 4 * 1024 * 1024; // 4 MiB growth increments
 
 pub const AUDIO_FLAG_DRAIN: u64 = 1 << 0;
 pub const AUDIO_FLAG_WAIT: u64 = 1 << 1;
@@ -155,6 +168,75 @@ unsafe fn raw_syscall3(num: u64, arg0: u64, arg1: u64, arg2: u64) -> i64 {
 #[inline]
 unsafe fn raw_syscall3(_num: u64, _arg0: u64, _arg1: u64, _arg2: u64) -> i64 {
     HOST_ENOSYS
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+#[inline]
+unsafe fn raw_syscall4(num: u64, arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> i64 {
+    let ret: i64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            in("rax") num,
+            in("rdi") arg0,
+            in("rsi") arg1,
+            in("rdx") arg2,
+            in("r10") arg3,
+            lateout("rax") ret,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
+#[inline]
+unsafe fn raw_syscall4(_num: u64, _arg0: u64, _arg1: u64, _arg2: u64, _arg3: u64) -> i64 {
+    HOST_ENOSYS
+}
+
+/// Requests anonymous RW+NX Ring-3 pages from `abanto-kernel-v8.1` (`SyscallNumber::Mmap = 33`).
+#[inline]
+pub fn sys_mmap_v83(addr_hint: u64, length: u64, prot: u64, flags: u64) -> i64 {
+    if length == 0 || (length as usize) > DYNAMIC_ARENA_MAX_BYTES {
+        return -22; // EINVAL
+    }
+    // Enforce strict W^X: reject executable+writable mappings.
+    if (prot & 0x4) != 0 && (prot & PROT_WRITE) != 0 {
+        return -13; // EACCES
+    }
+    unsafe { raw_syscall4(SYS_MMAP, addr_hint, length, prot, flags) }
+}
+
+/// Releases previously mapped Ring-3 pages (`SyscallNumber::Munmap = 34`).
+#[inline]
+pub fn sys_munmap_v83(addr: u64, length: u64) -> i64 {
+    if addr == 0 || length == 0 {
+        return -22;
+    }
+    unsafe { raw_syscall2(SYS_MUNMAP, addr, length) }
+}
+
+/// Allocates page-aligned RW+NX memory from the kernel via `sys_mmap_v83`.
+/// Safe wrapper returning `(*mut u8, actual_bytes)` after Ring-3 canonical pointer validation.
+pub fn request_kernel_pages(requested_bytes: usize) -> Result<(*mut u8, usize), HalError> {
+    if requested_bytes == 0 || requested_bytes > DYNAMIC_ARENA_MAX_BYTES {
+        return Err(HalError::OutOfMemory);
+    }
+    let page_mask = PAGE_SIZE_4K - 1;
+    let len = requested_bytes
+        .checked_add(page_mask)
+        .map(|v| v & !page_mask)
+        .ok_or(HalError::OutOfMemory)?;
+    let va = sys_mmap_v83(0, len as u64, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS);
+    if va <= 0 {
+        return Err(HalError::OutOfMemory);
+    }
+    let addr = va as u64;
+    validate_ring3_user_ptr(addr, len, PAGE_SIZE_4K).map_err(|_| HalError::CapabilityDenied)?;
+    Ok((addr as *mut u8, len))
 }
 
 #[inline]

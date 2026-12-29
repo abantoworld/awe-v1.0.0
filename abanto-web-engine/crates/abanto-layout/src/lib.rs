@@ -75,8 +75,8 @@ fn wrap_text(text: &str, max_w: f32, font_size: f32) -> Vec<String> {
     lines
 }
 
-pub const MAX_LAYOUT_DEPTH: usize = 128;
-pub const MAX_LAYOUT_BOXES: usize = 8_192;
+pub const MAX_LAYOUT_DEPTH: usize = 256;
+pub const MAX_LAYOUT_BOXES: usize = 65_536;
 
 pub fn try_layout_document(
     doc: &Document,
@@ -192,7 +192,7 @@ fn layout_node_bounded(
         .any(|&cid| matches!(doc.nodes[cid].data, NodeData::Element { .. }));
 
     if matches!(node.data, NodeData::Document) || has_elem_children {
-        if style.display == DisplayMode::Flex && !style.flex_column {
+        if style.display == DisplayMode::Grid {
             let active: Vec<NodeId> = node
                 .children
                 .iter()
@@ -202,21 +202,100 @@ fn layout_node_bounded(
                         && styles.get(&cid).map(|s| s.display != DisplayMode::None).unwrap_or(true)
                 })
                 .collect();
-            let count = active.len().max(1);
-            let total_gap = style.gap_px * (count.saturating_sub(1) as f32);
-            let item_w = ((content_w - total_gap) / count as f32).max(20.0);
-            let mut cx = content_x;
-            let mut max_h = 0.0f32;
-            for cid in active {
-                if let Some(cbox) = layout_node_bounded(
-                    doc, styles, cid, cx, content_y, item_w, depth + 1, max_depth, max_boxes, box_count, limit_err,
-                ) {
-                    max_h = max_h.max(cbox.border_box.height);
+            let cols = if style.grid_cols > 0 {
+                style.grid_cols as usize
+            } else {
+                active.len().clamp(1, 4)
+            };
+            let tracks: Vec<grid_pos::TrackSize> = (0..cols)
+                .map(|_| grid_pos::TrackSize::Fr(1.0))
+                .collect();
+            let col_widths = grid_pos::solve_grid_tracks(&tracks, content_w, style.gap_px);
+            let mut cy = content_y;
+            let mut row_start = 0usize;
+            while row_start < active.len() {
+                let row_end = (row_start + cols).min(active.len());
+                let mut row_h = 0.0f32;
+                let mut cx = content_x;
+                for (col_idx, &cid) in active[row_start..row_end].iter().enumerate() {
+                    let item_w = col_widths.get(col_idx).copied().unwrap_or(content_w).max(20.0);
+                    if let Some(cbox) = layout_node_bounded(
+                        doc, styles, cid, cx, cy, item_w, depth + 1, max_depth, max_boxes, box_count, limit_err,
+                    ) {
+                        row_h = row_h.max(cbox.border_box.height);
+                        children.push(cbox);
+                    }
                     cx += item_w + style.gap_px;
-                    children.push(cbox);
                 }
+                cy += row_h + style.gap_px;
+                row_start = row_end;
             }
-            content_h = max_h;
+            if !children.is_empty() {
+                content_h = (cy - content_y - style.gap_px).max(0.0);
+            }
+        } else if style.display == DisplayMode::Flex && !style.flex_column {
+            let active: Vec<NodeId> = node
+                .children
+                .iter()
+                .copied()
+                .filter(|&cid| {
+                    matches!(doc.nodes[cid].data, NodeData::Element { .. })
+                        && styles.get(&cid).map(|s| s.display != DisplayMode::None).unwrap_or(true)
+                })
+                .collect();
+            let min_widths: Vec<f32> = active
+                .iter()
+                .map(|_| if style.flex_wrap { (content_w / 3.0).max(80.0) } else { 20.0 })
+                .collect();
+            let lines = grid_pos::partition_flex_lines(&min_widths, content_w, style.gap_px, style.flex_wrap);
+            let mut cy = content_y;
+            for line in lines {
+                let count = line.len().max(1);
+                let total_gap = style.gap_px * (count.saturating_sub(1) as f32);
+                let grow_sum: f32 = line
+                    .iter()
+                    .map(|&idx| styles.get(&active[idx]).map(|s| s.flex_grow).unwrap_or(0.0))
+                    .sum();
+                let avail = (content_w - total_gap).max(0.0);
+                let base_w = if grow_sum > 0.0 { avail / (count as f32 + grow_sum) } else { (avail / count as f32).max(20.0) };
+                let used_w: f32 = line
+                    .iter()
+                    .map(|&idx| {
+                        let g = styles.get(&active[idx]).map(|s| s.flex_grow).unwrap_or(0.0);
+                        if grow_sum > 0.0 { base_w * (1.0 + g) } else { base_w }
+                    })
+                    .sum::<f32>()
+                    + total_gap;
+                let extra = (content_w - used_w).max(0.0);
+                let mut cx = content_x + match style.justify_content {
+                    1 => extra * 0.5,
+                    2 => extra,
+                    4 => extra / ((count + 1) as f32),
+                    _ => 0.0,
+                };
+                let step_gap = match style.justify_content {
+                    3 if count > 1 => style.gap_px + extra / ((count - 1) as f32),
+                    4 => style.gap_px + extra / ((count + 1) as f32),
+                    _ => style.gap_px,
+                };
+                let mut line_h = 0.0f32;
+                for &idx in &line {
+                    let cid = active[idx];
+                    let g = styles.get(&cid).map(|s| s.flex_grow).unwrap_or(0.0);
+                    let item_w = if grow_sum > 0.0 { base_w * (1.0 + g) } else { base_w }.max(20.0);
+                    if let Some(cbox) = layout_node_bounded(
+                        doc, styles, cid, cx, cy, item_w, depth + 1, max_depth, max_boxes, box_count, limit_err,
+                    ) {
+                        line_h = line_h.max(cbox.border_box.height);
+                        cx += item_w + step_gap;
+                        children.push(cbox);
+                    }
+                }
+                cy += line_h + style.gap_px;
+            }
+            if !children.is_empty() {
+                content_h = (cy - content_y - style.gap_px).max(0.0);
+            }
         } else {
             let mut cy = content_y;
             for &cid in &node.children {

@@ -212,10 +212,10 @@ pub struct HtmlParseLimits {
 impl Default for HtmlParseLimits {
     fn default() -> Self {
         Self {
-            max_nodes: 8_192,
-            max_depth: 128,
-            max_tokens: 65_536,
-            max_text_bytes: 512 * 1024,
+            max_nodes: 65_536,
+            max_depth: 256,
+            max_tokens: 262_144,
+            max_text_bytes: 8 * 1024 * 1024,
         }
     }
 }
