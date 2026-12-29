@@ -16,6 +16,23 @@ export function ZeroHeapRing3View() {
   const elf = zeroHeapReport.elf_binary_inspection;
   const ver = zeroHeapReport.verification;
   const honesty = zeroHeapReport.honest_allocation_classification;
+  const disasm = elf.disassembly_audit as {
+    disassembled?: boolean;
+    privileged_instruction_hits?: unknown[];
+    syscall_instruction_count?: number;
+    text_instruction_count?: number;
+    error?: string;
+  };
+  const aep8 = elf.aep8_metadata as {
+    payload_size_bytes?: number;
+    fnv1a_64?: string;
+  };
+  const programHeaders = elf.program_headers as Array<{
+    vaddr: string;
+    flags: string;
+    memsz: number;
+    wx_enforced: boolean;
+  }>;
   const totalCompactBytes = zeroHeapReport.subsystem_budgets_ring3_compact.reduce(
     (sum, item) => sum + item.budget_bytes,
     0,
@@ -41,8 +58,14 @@ export function ZeroHeapRing3View() {
             {zeroHeapReport.overall_status}
           </div>
           <div className="text-[11px] text-slate-600 mt-1">
-            <span className="font-mono">{elf.disassembly_audit.privileged_instruction_hits.length}</span> Ring-0 opcodes ·{' '}
-            <span className="font-mono">{elf.disassembly_audit.syscall_instruction_count}</span> syscalls
+            {disasm.disassembled ? (
+              <>
+                <span className="font-mono">{disasm.privileged_instruction_hits?.length ?? 0}</span> Ring-0 opcodes ·{' '}
+                <span className="font-mono">{disasm.syscall_instruction_count ?? 0}</span> syscalls
+              </>
+            ) : (
+              <span>ELF disassembly pending native cargo build</span>
+            )}
           </div>
         </div>
 
@@ -66,7 +89,13 @@ export function ZeroHeapRing3View() {
             {elf.program_headers.length} PT_LOAD · W^X {elf.wx_segments_enforced ? 'OK' : 'FAIL'}
           </div>
           <div className="text-[11px] text-slate-600 mt-1">
-            AEP8 {elf.aep8_metadata.payload_size_bytes.toLocaleString()} B · <span className="font-mono">{elf.aep8_metadata.fnv1a_64}</span>
+            {typeof aep8.payload_size_bytes === 'number' ? (
+              <>
+                AEP8 {aep8.payload_size_bytes.toLocaleString()} B · <span className="font-mono">{aep8.fnv1a_64 ?? 'N/A'}</span>
+              </>
+            ) : (
+              <span>AEP8 package not built in this container</span>
+            )}
           </div>
         </div>
 
@@ -188,7 +217,9 @@ export function ZeroHeapRing3View() {
               2. ELF64 W^X Program Headers &amp; Disassembly Audit
             </h2>
             <span className="font-mono text-xs text-emerald-700 font-semibold">
-              {elf.disassembly_audit.text_instruction_count.toLocaleString()} insns
+              {typeof disasm.text_instruction_count === 'number'
+                ? `${disasm.text_instruction_count.toLocaleString()} insns`
+                : 'N/A'}
             </span>
           </div>
           <div className="p-4 space-y-4 text-xs">
@@ -202,18 +233,26 @@ export function ZeroHeapRing3View() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                {elf.program_headers.map((ph) => (
-                  <tr key={ph.vaddr}>
-                    <td className="py-1.5 pr-3 text-slate-800">{ph.vaddr}</td>
-                    <td className="py-1.5 px-2 text-slate-700">{ph.flags}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-slate-700">
-                      {ph.memsz.toLocaleString()} B
-                    </td>
-                    <td className="py-1.5 pl-2 text-right text-emerald-700 font-semibold">
-                      {ph.wx_enforced ? 'PASS' : 'FAIL'}
+                {programHeaders.length > 0 ? (
+                  programHeaders.map((ph) => (
+                    <tr key={ph.vaddr}>
+                      <td className="py-1.5 pr-3 text-slate-800">{ph.vaddr}</td>
+                      <td className="py-1.5 px-2 text-slate-700">{ph.flags}</td>
+                      <td className="py-1.5 px-2 text-right tabular-nums text-slate-700">
+                        {ph.memsz.toLocaleString()} B
+                      </td>
+                      <td className="py-1.5 pl-2 text-right text-emerald-700 font-semibold">
+                        {ph.wx_enforced ? 'PASS' : 'FAIL'}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="py-2 text-slate-500">
+                      No ELF program headers available until built with cargo.
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
 

@@ -4,13 +4,13 @@
 //! Lightweight YouTube Web App Client (`youtube.aep`, `AEP8`, `app_id = 0x00A2`).
 //!
 //! Designed as a thin Ring-3 client running on top of the shared `awe.adm` driver
-//! (`ADM_ID_AWE = 218`) + `abanto-media` ISOBMFF/fMP4 & MSE `SourceBuffer`.
+//! (resolved dynamically via `LookupService("abanto.web_engine")`, `>= 256`) + `abanto-media`
+//! ISOBMFF/fMP4 & MSE `SourceBuffer`.
 //!
 //! Honesty note (matches `docs/KNOWN_LIMITATIONS.md`):
-//!   - Live stream browsing & metadata navigation route through `awe.adm` once the
-//!     kernel binds an IPC endpoint to `ADM_ID_AWE = 218`.
-//!   - H.264/VP9/AV1 video & AAC/Opus audio decoding and Kernel V8.1 `audio_cap`
-//!     are reported honestly as pending hardware/external decoders (never faked).
+//!   - Live stream browsing & metadata navigation route through `"abanto.web_engine"` once the
+//!     kernel dynamic registry resolves its `IpcEndpoint` capability.
+//!   - H.264/VP9/AV1 video & AAC/Opus audio decoding remain pending hardware/external decoders.
 
 extern crate alloc;
 
@@ -20,11 +20,12 @@ use core::panic::PanicInfo;
 use abanto_abi::module_lifecycle::{AepAppFn, AppContext};
 use abanto_abi::syscall::{sys_console_write, sys_exit, sys_gpu_submit};
 use abanto_abi::ABANTO_ABI_MAGIC;
+use abanto_kernel_hal::abi_v8_3_live::{sys_lookup_service, ServiceLookupResult};
 use abanto_kernel_hal::memory_budget::{validate_ring3_user_ptr, StackGuard, StaticFreeListAllocator};
 use abanto_media::av_sync::MediaCodec;
 use abanto_media::codec_pipeline::{parse_av1_obus, yuv420p_to_argb8888};
 use abanto_media::mp4_mse::{evaluate_playback_readiness, MseSourceBuffer, PlaybackReadiness};
-use abanto_sdk::awe_client::{AweIpcRequest, ADM_ID_AWE};
+use abanto_sdk::awe_client::{AweIpcRequest, AWE_SERVICE_NAME};
 
 /// Compact 512 KiB Ring-3 static `.bss` pool (thin client delegates page rendering to `awe.adm`).
 const CLIENT_ARENA_BYTES: usize = 512 * 1024;
@@ -79,11 +80,14 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
     let win_w = a.window_w.max(320);
     let win_h = a.window_h.max(240);
 
+    let mut lookup = ServiceLookupResult::EMPTY;
+    let _lookup_rc = sys_lookup_service(AWE_SERVICE_NAME, &mut lookup);
+
     console_line(
         console_cap,
         &format!(
-            "[youtube.aep] started (app_id={:#06x} target_driver=awe.adm id={} viewport={}x{})",
-            AEP_ID_YOUTUBE, ADM_ID_AWE, win_w, win_h
+            "[youtube.aep] started (app_id={:#06x} target_service={} dynamic_id={} viewport={}x{})",
+            AEP_ID_YOUTUBE, AWE_SERVICE_NAME, lookup.module_id, win_w, win_h
         ),
     );
 

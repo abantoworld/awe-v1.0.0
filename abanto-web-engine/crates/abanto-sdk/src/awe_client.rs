@@ -3,13 +3,14 @@
 //! Keeps `abanto-web-engine` independent from kernel internals:
 //! any lightweight browser or video app (e.g. `abanto-browser.aep`, `youtube.aep`)
 //! sends fixed `#[repr(C)]` 256-byte `AweIpcRequest` envelopes over Kernel ABI v8.3
-//! `IpcEndpoint` (`IPC_MSG_MAX = 256`) to service `"web.engine.awe"` (`ADM_ID_AWE = 218`)
+//! `IpcEndpoint` (`IPC_MSG_MAX = 256`) to dynamically registered service `"abanto.web_engine"`
+//! (module ID `>= ADM_DYNAMIC_ID_BASE = 256`, resolved via `SyscallNumber::LookupService = 38`)
 //! and shares rendered ARGB8888 frames via `GrantCreate` zero-copy surfaces.
 
-/// Canonical module ID and service name registered by `awe.adm` in ABANTO Kernel ABI v8.3.
-pub const ADM_ID_AWE: u16 = 218;
-pub const AWE_SERVICE_NAME: &str = "web.engine.awe";
-pub const AWE_SERVICE_NAME_BYTES: &[u8; 15] = b"web.engine.awe\0";
+/// Base module ID assigned dynamically by the ABANTO Kernel v8.3 service registry.
+pub const ADM_DYNAMIC_ID_BASE: u16 = 256;
+pub const AWE_SERVICE_NAME: &str = "abanto.web_engine";
+pub const AWE_SERVICE_NAME_BYTES: &[u8; 18] = b"abanto.web_engine\0";
 pub const AWE_IPC_ABI_VERSION: u32 = 1;
 /// 44B fixed header + 212B URL = 256B exact (`IPC_MSG_MAX`).
 pub const AWE_MAX_URL_BYTES: usize = 212;
@@ -222,8 +223,8 @@ mod tests {
     fn builds_valid_awe_ipc_requests_within_256b_ipc_mtu() {
         assert_eq!(size_of::<AweIpcRequest>(), 256);
         assert_eq!(size_of::<AweIpcResponse>(), 32);
-        assert_eq!(ADM_ID_AWE, 218);
-        assert_eq!(AWE_SERVICE_NAME, "web.engine.awe");
+        assert_eq!(ADM_DYNAMIC_ID_BASE, 256);
+        assert_eq!(AWE_SERVICE_NAME, "abanto.web_engine");
 
         let create = AweIpcRequest::create_session(7, 1280, 720);
         assert_eq!(create.abi_version, AWE_IPC_ABI_VERSION);

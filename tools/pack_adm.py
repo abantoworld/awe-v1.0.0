@@ -6,7 +6,7 @@ into an ABANTO Kernel V8.1 `ADM8` v1 driver binary (`awe.adm`) matching
 Header layout (`#[repr(C, packed)]`, 32 bytes):
   magic         : [u8; 4] = b"ADM8"
   version       : u16 LE  = 0x0800
-  module_id     : u16 LE  = 218 (ADM_ID_AWE)
+  module_id     : u16 LE  = 0 (dynamic registry assigns >= ADM_DYNAMIC_ID_BASE = 256)
   pci_vendor_id : u16 LE  = 0xFFFF (virtual driver)
   pci_device_id : u16 LE  = 0xAE01 (ABANTO Web Engine v1)
   entry_offset  : u32 LE  = module_init_va - 0x0200_0000
@@ -166,7 +166,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--elf", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--module-id", type=lambda s: int(s, 0), default=218)
+    ap.add_argument("--module-id", type=lambda s: int(s, 0), default=0)
     ap.add_argument("--pci-vendor", type=lambda s: int(s, 0), default=0xFFFF)
     ap.add_argument("--pci-device", type=lambda s: int(s, 0), default=0xAE01)
     ap.add_argument("--meta-out", type=Path, default=None)

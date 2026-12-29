@@ -5,8 +5,9 @@
 //!
 //! Strictly `#![no_std]` zero-OS-heap Ring-3 client targeting Kernel ABI v8.3:
 //!   - Reads live `AppContextV2Tail` (`net_sock_cap`, `ipc_cap`, `input_cap`, `audio_cap`)
-//!   - Delegates HTML/CSS/JS/Wasm/TLS parsing to independent `awe.adm` (`ADM_ID_AWE = 218`,
-//!     service `"web.engine.awe"`) over `IpcEndpoint` (`IPC_MSG_MAX = 256`)
+//!   - Resolves `"abanto.web_engine"` dynamically via `SyscallNumber::LookupService = 38`
+//!     (`ServiceLookupResult`, `module_id >= ADM_DYNAMIC_ID_BASE = 256`) instead of hardcoded IDs
+//!   - Delegates HTML/CSS/JS/Wasm/TLS parsing to `awe.adm` over the resolved `IpcEndpoint`
 //!   - Shares a page-aligned ARGB8888 surface via `GrantCreate (27)` + `asutra_gpu.adm (217)`
 //!   - Connects live `AudioSink` to `AsutraAudioRing` (`0x0038_0000_0000`) & `AudioSubmit (37)`
 
@@ -19,8 +20,9 @@ use abanto_abi::module_lifecycle::{AepAppFn, AppContext};
 use abanto_abi::syscall::{sys_console_write, sys_exit};
 use abanto_kernel_hal::abi_v8_3_live::{
     granted_mask_from_negotiated, read_app_context_v2_tail_from_ctx_ptr, sys_grant_revoke_v83,
-    AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcSurface, ADM_ID_ASUTRA_GPU,
-    AUDIO_RING_VA, AWE_SERVICE_NAME,
+    sys_lookup_service, AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcSurface,
+    ServiceLookupResult, ADM_DYNAMIC_ID_BASE, ADM_ID_ASUTRA_GPU, AUDIO_RING_VA, AWE_SERVICE_NAME,
+    SYS_LOOKUP_SERVICE,
 };
 use abanto_kernel_hal::abi_v8_3_readiness::{
     validate_input_event_read, AbiTier, OptionalCapStatus, ASUTRA_INPUT_RING_CAPACITY,
@@ -30,7 +32,7 @@ use abanto_kernel_hal::memory_budget::{
     validate_ring3_user_ptr, StackGuard, StaticFreeListAllocator,
 };
 use abanto_kernel_hal::{AudioSink, DirtyRect, FramebufferDevice};
-use abanto_sdk::awe_client::{AweIpcRequest, AweIpcResponse, ADM_ID_AWE};
+use abanto_sdk::awe_client::{AweIpcRequest, AweIpcResponse};
 
 /// Compact 256 KiB Ring-3 static `.bss` pool (thin UI client; engine executes in `awe.adm`).
 const ARENA_BYTES: usize = 256 * 1024;
@@ -50,6 +52,7 @@ struct SharedUiFramebuffer([u32; UI_FB_W * UI_FB_H]);
 static mut SHARED_FB: SharedUiFramebuffer = SharedUiFramebuffer([0xFF0F_172A; UI_FB_W * UI_FB_H]);
 static mut CLIENT_SESSION_ID: u32 = 0;
 static mut CLIENT_DOMAIN_ID: u32 = 1;
+static mut CLIENT_SERVICE_MODULE_ID: u16 = 0;
 static mut CLIENT_FB_GRANT_ID: u64 = 0;
 static mut CLIENT_IPC_CAP: OptionalCapStatus = OptionalCapStatus::Missing;
 
@@ -135,16 +138,35 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
     let domain_id = neg.domain_id.max(1) as u32;
     let granted_mask = granted_mask_from_negotiated(&neg);
 
+    // Dynamic Service Registry resolution via `SyscallNumber::LookupService = 38`.
+    let mut service_lookup = ServiceLookupResult::EMPTY;
+    let lookup_rc = sys_lookup_service(AWE_SERVICE_NAME, &mut service_lookup);
+    let (resolved_ipc_cap, resolved_module_id, resolved_dynamically) =
+        if lookup_rc >= 0 && service_lookup.is_valid() {
+            (OptionalCapStatus::Granted(service_lookup.ipc_cap), service_lookup.module_id, true)
+        } else {
+            (neg.ipc_cap, 0u16, false)
+        };
+
     unsafe {
         CLIENT_DOMAIN_ID = domain_id;
-        CLIENT_IPC_CAP = neg.ipc_cap;
+        CLIENT_SERVICE_MODULE_ID = resolved_module_id;
+        CLIENT_IPC_CAP = resolved_ipc_cap;
     }
 
     console_line(
         console_cap,
         &format!(
-            "[browser.aep] thin UI client started (tier={:?} dom={} gen={} mask={:#x} target={} id={})",
-            neg.tier, domain_id, tail.generation, granted_mask, AWE_SERVICE_NAME, ADM_ID_AWE
+            "[browser.aep] thin UI client started (tier={:?} dom={} gen={} mask={:#x} service={} dynamic_id={} lookup_sys={} ok={} base={})",
+            neg.tier,
+            domain_id,
+            tail.generation,
+            granted_mask,
+            AWE_SERVICE_NAME,
+            resolved_module_id,
+            SYS_LOOKUP_SERVICE,
+            resolved_dynamically,
+            ADM_DYNAMIC_ID_BASE
         ),
     );
     console_line(
@@ -152,14 +174,14 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
         &format!(
             "[browser.aep] v8.3 caps: net={} ipc={} input={} audio={} gpu_ring={:#x}",
             neg.net_sock_cap.is_granted(),
-            neg.ipc_cap.is_granted(),
+            resolved_ipc_cap.is_granted(),
             neg.input_cap.is_granted(),
             neg.audio_cap.is_granted(),
             gpu_cap
         ),
     );
 
-    // 1. Bind shared ARGB8888 framebuffer surface (GrantCreate -> asutra_gpu.adm 217 / awe.adm 218).
+    // 1. Bind shared ARGB8888 framebuffer surface (GrantCreate -> asutra_gpu.adm 217 / dynamic awe.adm >= 256).
     let fb_slice = unsafe { &mut (*core::ptr::addr_of_mut!(SHARED_FB)).0[..UI_FB_W * UI_FB_H] };
     draw_thin_ui_chrome(fb_slice, UI_FB_W, UI_FB_H);
     let mut fb = AbantoAweFramebuffer::from_static_surface(
@@ -167,16 +189,16 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
         win_w,
         win_h,
         gpu_cap,
-        neg.ipc_cap,
+        resolved_ipc_cap,
     );
     unsafe {
         CLIENT_FB_GRANT_ID = fb.grant_id;
     }
 
-    // 2. Connect over IpcEndpoint to `awe.adm` ("web.engine.awe", 218) and drive session.
-    let ipc = AbantoIpcSurface::from_cap(neg.ipc_cap);
+    // 2. Connect over resolved IpcEndpoint to `"abanto.web_engine"` and drive session.
+    let ipc = AbantoIpcSurface::from_cap(resolved_ipc_cap);
     let mut resp = AweIpcResponse::EMPTY;
-    if neg.ipc_cap.is_granted() {
+    if resolved_ipc_cap.is_granted() {
         let create_req = AweIpcRequest::create_session(domain_id, win_w, win_h);
         if ipc_send_awe_req(&ipc, &create_req, &mut resp) {
             unsafe {
@@ -198,14 +220,20 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
         console_line(
             console_cap,
             &format!(
-                "[browser.aep] ipc->awe.adm session={} grant={} http={} tls={} frames={}",
-                resp.session_id, fb.grant_id, resp.http_status, resp.tls_verified, resp.rendered_frames
+                "[browser.aep] ipc->{}({}) session={} grant={} http={} tls={} frames={}",
+                AWE_SERVICE_NAME,
+                resolved_module_id,
+                resp.session_id,
+                fb.grant_id,
+                resp.http_status,
+                resp.tls_verified,
+                resp.rendered_frames
             ),
         );
     } else if matches!(neg.tier, AbiTier::LegacyV82) {
         console_line(
             console_cap,
-            "[browser.aep] legacy v8.2 context: ipc_cap omitted; UI chrome rendered locally",
+            "[browser.aep] legacy v8.2 context: service lookup & ipc_cap unavailable; UI chrome rendered locally",
         );
     }
 

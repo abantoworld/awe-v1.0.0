@@ -237,7 +237,7 @@ def main() -> int:
                 sys.executable,
                 str(ROOT / "tools" / "pack_adm.py"),
                 "--module-id",
-                "218",
+                "0",
                 "--elf",
                 str(ADM_ELF_PATH),
                 "--out",
@@ -372,11 +372,11 @@ def main() -> int:
         "honest_allocation_classification": {
             "system_os_heap": "ZERO (zero malloc/free/calloc/realloc/mmap/brk/sbrk; StaticFreeListAllocator over static .bss buffers)",
             "rust_alloc_crate_usage": "BOUNDED_OVER_STATIC_BSS_POOL (all 11 #![no_std] crates use core + bounded alloc containers inside Ring-3 quotas; zero-heap FixedVec & FixedArenaPool available for core-only paths)",
-            "kernel_syscall_boundary": "abanto_abi::syscall + ABI v8.3 (AudioSubmit=37, IpcSend=5, GrantCreate=27) via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only",
+            "kernel_syscall_boundary": "abanto_abi::syscall + ABI v8.3 (AudioSubmit=37, LookupService=38, IpcSend=5, GrantCreate=27) via Ring-3 syscall instruction; Kernel V8.1 repository strictly read-only",
         },
         "adm8_binary_inspection": {
-            "module_id": 218,
-            "service_name": "web.engine.awe",
+            "dynamic_id_base": 256,
+            "service_name": "abanto.web_engine",
             "elf_path": str(ADM_ELF_PATH.relative_to(ROOT)),
             "adm8_path": str(ADM_OUT.relative_to(ROOT)) if ADM_OUT.exists() else None,
             "adm8_metadata": adm_meta,

@@ -9,7 +9,7 @@ In accordance with ABANTO Web Engine development principles, this document hones
 
 | Capability | Current Status in AWE + Kernel ABI v8.3 | Implementation Binding | Target Status |
 | :--- | :--- | :--- | :--- |
-| **Network Socket Capability (`net_sock_cap`)** | Live `AppContextV2Tail` + `netstack.adm` (212) binding implemented | `abi_v8_3_live::AbantoIpcNetDevice` & `awe.adm` (218) | Bound |
+| **Network Socket Capability (`net_sock_cap`)** | Live `AppContextV2Tail` + `netstack.adm` (212) binding implemented | `abi_v8_3_live::AbantoIpcNetDevice` & `"abanto.web_engine"` (dynamic `>= 256`, `LookupService=38`) | Bound |
 | **Audio Hardware Conduit (`audio_cap`)** | Live `AsutraAudioRing` (`0x0038_0000_0000`, `0x4455_4141`) + `AudioSubmit` (37) | `abi_v8_3_live::AbantoAudioRingSink` (48 kHz `PCM_S16LE`) | Bound |
 | **Direct Hardware Input (`input_cap`)** | Live RO+NX `AsutraInputRing` reader guard + IPC forwarding | `abi_v8_3_readiness::validate_input_event_read` | Bound |
 | **Hardware Video Acceleration** | No Ring-3 VA-API or V4L2 DMA ring | Software BMP/PNG + ISOBMFF/OBU probing active; hardware codec DMA pending | Future DMA ring |

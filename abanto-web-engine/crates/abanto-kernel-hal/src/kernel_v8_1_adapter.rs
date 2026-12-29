@@ -10,7 +10,7 @@
 //!       ConsoleWrite=1, Yield=2, GpuSubmit=3, IpcSend=5, IpcRecv=6, QueryClock=7,
 //!       InputPoll=9, NetKick=10, NetSocketOpen=18..NetClose=24, GdiDispatch=26,
 //!       GrantCreate=27..DoorbellRing=31, Mmap=33, Munmap=34, Clone=35, Futex=36,
-//!       AudioSubmit=37 (ABI v8.3), ExitDomain=60.
+//!       AudioSubmit=37 (ABI v8.3), LookupService=38 (ABI v8.3), ExitDomain=60.
 
 #[cfg(feature = "abanto-kernel-v8-1")]
 use abanto_abi::{
@@ -320,10 +320,10 @@ impl IpcChannel for AbantoIpc {
 #[cfg(feature = "abanto-kernel-v8-1")]
 pub use crate::abi_v8_3_live::{
     read_app_context_v2_tail, read_app_context_v2_tail_from_ctx_ptr, sys_audio_submit,
-    AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcNetDevice, AbantoIpcSurface,
-    AbantoKernelV83Hal, AsutraAudioRing, ADM_ID_ASUTRA_GPU, ADM_ID_AWE, ADM_ID_NETSTACK,
-    AUDIO_RING_VA, AWE_SERVICE_NAME, CAP_KIND_AUDIO_PCM_RING, CAP_RIGHT_AUDIO_PCM_IO,
-    SYS_AUDIO_SUBMIT,
+    sys_lookup_service, AbantoAudioRingSink, AbantoAweFramebuffer, AbantoIpcNetDevice,
+    AbantoIpcSurface, AbantoKernelV83Hal, AsutraAudioRing, ServiceLookupResult,
+    ADM_DYNAMIC_ID_BASE, ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK, AUDIO_RING_VA, AWE_SERVICE_NAME,
+    CAP_KIND_AUDIO_PCM_RING, CAP_RIGHT_AUDIO_PCM_IO, SYS_AUDIO_SUBMIT, SYS_LOOKUP_SERVICE,
 };
 
 #[cfg(feature = "abanto-kernel-v8-1")]

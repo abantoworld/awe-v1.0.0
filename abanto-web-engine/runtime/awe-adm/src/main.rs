@@ -1,10 +1,11 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! ABANTO Web Engine System Driver (`awe.adm`, `ADM8`, `module_id = 218`, `"web.engine.awe"`).
+//! ABANTO Web Engine System Driver (`awe.adm`, `ADM8`, dynamic ID `>= 256`, `"abanto.web_engine"`).
 //!
 //! Pure `#![no_std]` Ring-3 driver module for `abanto-kernel-v8.1` / ABI v8.3.
-//! Runs as an independent OS web-engine service (`ADM_ID_AWE = 218`, service `"web.engine.awe"`):
+//! Runs as an independent OS web-engine service registered dynamically by name
+//! (`"abanto.web_engine"`, kernel-assigned `module_id >= ADM_DYNAMIC_ID_BASE = 256`):
 //!   - Serves thin sandboxed `.aep` clients (`abanto-browser.aep`, `youtube.aep`) over `IpcEndpoint`
 //!   - Binds `NetDevice` to `netstack.adm` (212) + verified Ring-3 TLS 1.3 & 14 Mozilla/Debian Root CAs
 //!   - Renders pages into zero-copy `GrantCreate`/`AsutraCommandRing` surfaces via `asutra_gpu.adm` (217)
@@ -21,8 +22,9 @@ use abanto_abi::net_socket::{NetDispatchFn, NetIpAddr, NetProto, NetSocketOp, Ne
 use abanto_abi::syscall::{sys_console_write, sys_exit, sys_query_clock, sys_yield};
 use abanto_abi::ABANTO_ABI_MAGIC;
 use abanto_kernel_hal::abi_v8_3_live::{
-    sys_audio_submit, sys_grant_map_v83, AbantoAweFramebuffer, ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK,
-    AWE_SERVICE_NAME, AWE_SERVICE_NAME_BYTES, GRANT_RIGHT_READ, GRANT_RIGHT_WRITE,
+    sys_audio_submit, sys_grant_map_v83, AbantoAweFramebuffer, ADM_DYNAMIC_ID_BASE,
+    ADM_ID_ASUTRA_GPU, ADM_ID_NETSTACK, AWE_SERVICE_NAME, AWE_SERVICE_NAME_CSTR,
+    GRANT_RIGHT_READ, GRANT_RIGHT_WRITE,
 };
 use abanto_kernel_hal::abi_v8_3_readiness::OptionalCapStatus;
 use abanto_kernel_hal::memory_budget::{
@@ -32,9 +34,7 @@ use abanto_kernel_hal::{HalError, NetCapabilityPolicy, NetDevice, PlatformClock}
 use abanto_net::http::fetch_url_with_policy;
 use abanto_net::x509::TrustedRootStore;
 use abanto_net::CookieJar;
-use abanto_sdk::awe_client::{
-    AweIpcOp, AweIpcRequest, AweIpcResponse, ADM_ID_AWE, AWE_IPC_ABI_VERSION,
-};
+use abanto_sdk::awe_client::{AweIpcOp, AweIpcRequest, AweIpcResponse, AWE_IPC_ABI_VERSION};
 use abanto_sdk::runtime_pipeline::{IntegratedRuntime, NetworkBinding};
 use abanto_sdk::{AbantoConfig, AbantoEvent, ABANTO_ABI_VERSION};
 
@@ -202,6 +202,7 @@ struct AweSession {
 
 struct AweDriverState {
     initialized: bool,
+    assigned_module_id: u16,
     driver_ctx: *mut DriverContext,
     net_dispatch: Option<NetDispatchFn>,
     gdi_dispatch: Option<GdiDispatchFn>,
@@ -217,6 +218,7 @@ impl AweDriverState {
     const fn empty() -> Self {
         Self {
             initialized: false,
+            assigned_module_id: 0,
             driver_ctx: core::ptr::null_mut(),
             net_dispatch: None,
             gdi_dispatch: None,
@@ -242,7 +244,7 @@ impl AweDriverState {
 
 static mut AWE_STATE: AweDriverState = AweDriverState::empty();
 
-/// Shared service dispatcher invoked via kernel IPC / `awe.adm` service `"web.engine.awe"`.
+/// Shared service dispatcher invoked via kernel IPC / `awe.adm` service `"abanto.web_engine"`.
 #[no_mangle]
 pub extern "C" fn awe_ipc_dispatch(
     req: *const AweIpcRequest,
@@ -460,10 +462,14 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
         return -2;
     }
 
-    d.module_id = ADM_ID_AWE;
+    // Request dynamic service registry ID (>= ADM_DYNAMIC_ID_BASE = 256) if not pre-assigned.
+    if d.module_id < ADM_DYNAMIC_ID_BASE {
+        d.module_id = 0;
+    }
+    let assigned_id = d.module_id;
     d.driver_rev = 1;
-    let n = AWE_SERVICE_NAME_BYTES.len().min(d.driver_name.len());
-    d.driver_name[..n].copy_from_slice(&AWE_SERVICE_NAME_BYTES[..n]);
+    let n = AWE_SERVICE_NAME_CSTR.len().min(d.driver_name.len());
+    d.driver_name[..n].copy_from_slice(&AWE_SERVICE_NAME_CSTR[..n]);
 
     let console_cap = d.console_cap.handle;
     let root_store = TrustedRootStore::with_system_roots();
@@ -471,6 +477,7 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
 
     let state = unsafe { &mut *core::ptr::addr_of_mut!(AWE_STATE) };
     state.initialized = true;
+    state.assigned_module_id = assigned_id;
     state.driver_ctx = ctx;
     state.net_dispatch = d.net_dispatch;
     state.gdi_dispatch = d.gdi_dispatch;
@@ -494,9 +501,10 @@ pub extern "C" fn module_init(ctx: *mut DriverContext) -> i64 {
     console_line(
         console_cap,
         &format!(
-            "[ADM:{}] v1.0 initialized (id={} net({})={} gdi({})={} input={} roots={} pool={}B)",
+            "[ADM:{}] v1.0 initialized (dynamic_id={} base={} net({})={} gdi({})={} input={} roots={} pool={}B)",
             AWE_SERVICE_NAME,
-            ADM_ID_AWE,
+            assigned_id,
+            ADM_DYNAMIC_ID_BASE,
             ADM_ID_NETSTACK,
             d.net_dispatch.is_some(),
             ADM_ID_ASUTRA_GPU,
@@ -517,6 +525,7 @@ pub extern "C" fn module_unload(ctx: *mut DriverContext) -> i64 {
         *slot = None;
     }
     state.initialized = false;
+    state.assigned_module_id = 0;
     state.driver_ctx = core::ptr::null_mut();
     state.net_dispatch = None;
     state.gdi_dispatch = None;
@@ -533,7 +542,7 @@ pub extern "C" fn module_unload(ctx: *mut DriverContext) -> i64 {
         d.status_flags = 0;
         console_line(
             d.console_cap.handle,
-            "[ADM:web.engine.awe] module_unload() completed; sessions & pool reset.",
+            "[ADM:abanto.web_engine] module_unload() completed; sessions & pool reset.",
         );
     }
     ALLOC.reset();

@@ -5,7 +5,9 @@
 //!   - `AsutraAudioRing` (`magic = 0x4455_4141`, 48 kHz `PCM_S16LE`, <= 64 KiB RW+NX at `0x0038_0000_0000`)
 //!   - `SyscallNumber::AudioSubmit = 37` (`sys_audio_submit`)
 //!   - `NetDevice` & `FramebufferDevice` IPC/zero-copy surface bindings targeting
-//!     `netstack.adm` (212), `asutra_gpu.adm` (217), and `awe.adm` (218, `"web.engine.awe"`).
+//!     `netstack.adm` (212), `asutra_gpu.adm` (217), and dynamically registered
+//!     `awe.adm` (`>= ADM_DYNAMIC_ID_BASE = 256`, service `"abanto.web_engine"`)
+//!   - Dynamic Service Registry lookup via `SyscallNumber::LookupService = 38` (`ServiceLookupResult`).
 
 use alloc::vec::Vec;
 use core::mem::{align_of, size_of};
@@ -26,12 +28,14 @@ use crate::{
     PlatformClock,
 };
 
-/// Canonical driver IDs and service name in ABANTO Kernel v8.3.
+/// Canonical built-in driver IDs and dynamic service registry constants in ABANTO Kernel v8.3.
 pub const ADM_ID_NETSTACK: u16 = 212;
 pub const ADM_ID_ASUTRA_GPU: u16 = 217;
-pub const ADM_ID_AWE: u16 = 218;
-pub const AWE_SERVICE_NAME: &str = "web.engine.awe";
-pub const AWE_SERVICE_NAME_BYTES: &[u8; 14] = b"web.engine.awe";
+/// Base ID assigned dynamically by the kernel service registry (no hardcoded slot for `awe.adm`).
+pub const ADM_DYNAMIC_ID_BASE: u16 = 256;
+pub const AWE_SERVICE_NAME: &str = "abanto.web_engine";
+pub const AWE_SERVICE_NAME_BYTES: &[u8; 17] = b"abanto.web_engine";
+pub const AWE_SERVICE_NAME_CSTR: &[u8; 18] = b"abanto.web_engine\0";
 
 /// Kernel ABI v8.3 audio capability, virtual address, and syscall numbers.
 pub const AUDIO_RING_VA: u64 = AEP_AUDIO_RING_VA; // 0x0000_0038_0000_0000
@@ -64,6 +68,7 @@ pub const SYS_GRANT_REVOKE: u64 = 29;
 pub const SYS_DOORBELL_REGISTER: u64 = 30;
 pub const SYS_DOORBELL_RING: u64 = 31;
 pub const SYS_AUDIO_SUBMIT: u64 = 37;
+pub const SYS_LOOKUP_SERVICE: u64 = 38;
 
 pub const AUDIO_FLAG_DRAIN: u64 = 1 << 0;
 pub const AUDIO_FLAG_WAIT: u64 = 1 << 1;
@@ -226,6 +231,59 @@ pub fn sys_query_clock_v83() -> u64 {
 #[inline]
 pub fn sys_yield_v83() -> i64 {
     unsafe { raw_syscall1(SYS_YIELD, 0) }
+}
+
+/// Result envelope populated by `SyscallNumber::LookupService = 38`.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct ServiceLookupResult {
+    pub module_id: u16,
+    pub status: i16,
+    pub _pad: u32,
+    pub ipc_cap: CapabilityTokenContract,
+}
+
+impl ServiceLookupResult {
+    pub const EMPTY: Self = Self {
+        module_id: 0,
+        status: -1,
+        _pad: 0,
+        ipc_cap: CapabilityTokenContract::EMPTY,
+    };
+
+    #[inline]
+    pub const fn is_valid(&self) -> bool {
+        self.status == 0
+            && self.module_id >= ADM_DYNAMIC_ID_BASE
+            && self.ipc_cap.kind == KIND_IPC_ENDPOINT
+            && self.ipc_cap.handle != 0
+            && self.ipc_cap.kernel_seal != 0
+    }
+}
+
+/// Resolves a dynamically registered OS service name (e.g. `"abanto.web_engine"`)
+/// via `SyscallNumber::LookupService = 38` into its dynamic `module_id` (`>= 256`)
+/// and attenuated `IpcEndpoint` capability token.
+#[inline]
+pub fn sys_lookup_service(service_name: &str, out: &mut ServiceLookupResult) -> i64 {
+    *out = ServiceLookupResult::EMPTY;
+    let bytes = service_name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 64 {
+        return -22; // EINVAL
+    }
+    let rc = unsafe {
+        raw_syscall3(
+            SYS_LOOKUP_SERVICE,
+            bytes.as_ptr() as u64,
+            bytes.len() as u64,
+            out as *mut ServiceLookupResult as u64,
+        )
+    };
+    if rc >= 0 && out.status == 0 && out.module_id < ADM_DYNAMIC_ID_BASE {
+        out.status = -22;
+        return -22;
+    }
+    rc
 }
 
 // ============================================================================
@@ -581,7 +639,7 @@ impl AudioSink for AbantoAudioRingSink {
 }
 
 // ============================================================================
-// IPC Channel, NetDevice (netstack.adm 212 / awe.adm 218), FramebufferDevice (asutra_gpu.adm 217)
+// IPC Channel, NetDevice (netstack.adm 212 / dynamic awe.adm >=256), FramebufferDevice (asutra_gpu.adm 217)
 // ============================================================================
 
 /// Live `IpcChannel` backed by `ipc_cap` and `SyscallNumber::IpcSend (5) / IpcRecv (6)`.
@@ -637,12 +695,12 @@ impl IpcChannel for AbantoIpcSurface {
     }
 }
 
-/// Zero-heap wire packet for `NetDevice` requests routed over `ipc_cap` to `netstack.adm (212)` or `awe.adm (218)`.
+/// Zero-heap wire packet for `NetDevice` requests routed over `ipc_cap` to `netstack.adm (212)` or dynamic `awe.adm (>= 256)`.
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IpcNetMsg {
     pub magic: u32,       // 0x4E45_5433 ("NET3")
-    pub target_adm: u16,  // ADM_ID_NETSTACK (212) or ADM_ID_AWE (218)
+    pub target_adm: u16,  // ADM_ID_NETSTACK (212) or dynamically assigned awe.adm (>= ADM_DYNAMIC_ID_BASE)
     pub op: u16,          // 1=OpenConnect, 2=Send, 3=Recv, 4=Close, 5=DnsResolve, 6=UdpExchange
     pub stream_id: i32,
     pub port: u16,
@@ -707,7 +765,7 @@ impl RawNetSocketRequest {
 }
 
 /// Live ABI v8.3 `NetDevice` bound to `netstack.adm` (212) via `net_sock_cap` syscalls (18..24)
-/// or `ipc_cap` (`IpcSend`/`IpcRecv`) routed to `netstack.adm` (212) / `awe.adm` (218).
+/// or `ipc_cap` (`IpcSend`/`IpcRecv`) routed to `netstack.adm` (212) / dynamic `awe.adm` (`>= 256`).
 pub struct AbantoIpcNetDevice {
     pub net_sock_cap: OptionalCapStatus,
     pub ipc_cap: OptionalCapStatus,
@@ -723,11 +781,15 @@ impl AbantoIpcNetDevice {
         }
     }
 
-    pub const fn targeting_awe(net_sock_cap: OptionalCapStatus, ipc_cap: OptionalCapStatus) -> Self {
+    pub const fn targeting_awe(
+        net_sock_cap: OptionalCapStatus,
+        ipc_cap: OptionalCapStatus,
+        dynamic_module_id: u16,
+    ) -> Self {
         Self {
             net_sock_cap,
             ipc_cap,
-            target_adm: ADM_ID_AWE,
+            target_adm: dynamic_module_id,
         }
     }
 
@@ -895,12 +957,12 @@ impl NetDevice for AbantoIpcNetDevice {
     }
 }
 
-/// Zero-copy shared framebuffer surface message dispatched to `asutra_gpu.adm` (217) / `awe.adm` (218).
+/// Zero-copy shared framebuffer surface message dispatched to `asutra_gpu.adm` (217) / dynamic `awe.adm` (`>= 256`).
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct ZeroCopyPresentMsg {
     pub magic: u32,       // 0x4750_5533 ("GPU3")
-    pub target_adm: u16,  // ADM_ID_ASUTRA_GPU (217) or ADM_ID_AWE (218)
+    pub target_adm: u16,  // ADM_ID_ASUTRA_GPU (217) or dynamically assigned awe.adm (>= ADM_DYNAMIC_ID_BASE)
     pub _pad: u16,
     pub grant_id: u64,    // GrantCreate ID of shared ARGB8888 surface
     pub width: u32,
@@ -1213,15 +1275,36 @@ mod tests {
     }
 
     #[test]
-    fn audio_ring_layout_constants_match_abi_v83_spec() {
-        assert_eq!(ADM_ID_AWE, 218);
+    fn dynamic_service_registry_and_audio_ring_constants_match_abi_v83_spec() {
+        assert_eq!(ADM_DYNAMIC_ID_BASE, 256);
         assert_eq!(ADM_ID_NETSTACK, 212);
         assert_eq!(ADM_ID_ASUTRA_GPU, 217);
-        assert_eq!(AWE_SERVICE_NAME, "web.engine.awe");
+        assert_eq!(AWE_SERVICE_NAME, "abanto.web_engine");
         assert_eq!(SYS_AUDIO_SUBMIT, 37);
+        assert_eq!(SYS_LOOKUP_SERVICE, 38);
         assert_eq!(CAP_KIND_AUDIO_PCM_RING, 19);
         assert_eq!(AUDIO_RING_VA, 0x0000_0038_0000_0000);
         assert_eq!(ASUTRA_AUDIO_RING_MAGIC, 0x4455_4141);
         assert_eq!(size_of::<AsutraAudioRing>(), 4096);
+        assert_eq!(size_of::<ServiceLookupResult>(), 56);
+
+        let mut res = ServiceLookupResult::EMPTY;
+        assert!(!res.is_valid());
+        res.module_id = 255; // below ADM_DYNAMIC_ID_BASE must fail
+        res.status = 0;
+        res.ipc_cap = make_token(
+            88,
+            KIND_IPC_ENDPOINT,
+            crate::abi_v8_3_readiness::RIGHT_IPC_SEND | crate::abi_v8_3_readiness::RIGHT_IPC_RECV,
+            0,
+            0,
+        );
+        assert!(!res.is_valid());
+        res.module_id = ADM_DYNAMIC_ID_BASE;
+        assert!(res.is_valid());
+
+        // Host stub must return -38 (ENOSYS) cleanly without executing raw Linux syscall 38
+        assert!(sys_lookup_service(AWE_SERVICE_NAME, &mut res) < 0);
+        assert!(!res.is_valid());
     }
 }

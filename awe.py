@@ -63,9 +63,10 @@ ADM_TOML = ADM_DIR / "Cargo.toml"
 ADM_LDS_PATH = ADM_DIR / "driver-adm.ld"
 ADM_ELF_PATH = ADM_DIR / "target" / "x86_64-unknown-none" / "release" / "awe-adm"
 ADM_OUT = DEFAULT_ENGINE_DIR / "target" / "awe.adm"
-ADM_ID_AWE = 218
-AWE_SERVICE_NAME = "web.engine.awe"
+ADM_DYNAMIC_ID_BASE = 256
+AWE_SERVICE_NAME = "abanto.web_engine"
 SYSCALL_AUDIO_SUBMIT = 37
+SYSCALL_LOOKUP_SERVICE = 38
 CAP_KIND_AUDIO_PCM_RING = 19
 AUDIO_RING_VA = "0x0000003800000000"
 
@@ -476,7 +477,10 @@ def cmd_test(engine_dir: Path) -> int:
 
 
 def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
-    print(f"\n[*] 1/2 Compiling independent ADM8 service driver awe.adm (id={ADM_ID_AWE}, '{AWE_SERVICE_NAME}') for {target}...")
+    print(
+        f"\n[*] 1/2 Compiling independent ADM8 service driver awe.adm "
+        f"(service='{AWE_SERVICE_NAME}', dynamic_id_base={ADM_DYNAMIC_ID_BASE}) for {target}..."
+    )
     adm_rustflags = (
         f"-C relocation-model=static -C no-redzone=yes "
         f"-C target-feature=-mmx,-sse,-sse2,+soft-float "
@@ -493,13 +497,13 @@ def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
         print(f"\n[!] CARGO BUILD (awe-adm) FAILED: exit code {rc_adm}")
         return rc_adm
 
-    print("\n[*] Packaging awe-adm into ADM8 binary (module_id=218)...")
+    print(f"\n[*] Packaging awe-adm into ADM8 binary (module_id=0 -> dynamic >= {ADM_DYNAMIC_ID_BASE})...")
     pack_adm_script = SCRIPT_DIR / "tools" / "pack_adm.py"
     rc_pack_adm, out_pack_adm = run_cmd(
         [
             sys.executable,
             str(pack_adm_script),
-            "--module-id", str(ADM_ID_AWE),
+            "--module-id", "0",
             "--elf", str(ADM_ELF_PATH),
             "--out", str(ADM_OUT),
         ],
@@ -541,7 +545,7 @@ def cmd_build(engine_dir: Path, target: str = "x86_64-unknown-none") -> int:
 
     report_data = {
         **create_report_meta("build", target, "PASS"),
-        "adm_id_awe": ADM_ID_AWE,
+        "adm_dynamic_id_base": ADM_DYNAMIC_ID_BASE,
         "awe_service": AWE_SERVICE_NAME,
         "adm_elf_binary": str(ADM_ELF_PATH),
         "adm_binary": str(ADM_OUT),
@@ -611,30 +615,45 @@ def cmd_security(engine_dir: Path) -> int:
 def verify_abi_v83_source_contracts(engine_dir: Path) -> Dict[str, Any]:
     live_rs = engine_dir / "crates" / "abanto-kernel-hal" / "src" / "abi_v8_3_live.rs"
     awe_adm_rs = engine_dir / "runtime" / "awe-adm" / "src" / "main.rs"
+    browser_rs = engine_dir / "runtime" / "abanto-browser-app" / "src" / "main.rs"
     sdk_client_rs = engine_dir / "crates" / "abanto-sdk" / "src" / "awe_client.rs"
     checks: Dict[str, bool] = {}
 
     if live_rs.exists():
         txt = live_rs.read_text(encoding="utf-8", errors="replace")
         checks["sys_audio_submit_37"] = "pub const SYS_AUDIO_SUBMIT: u64 = 37;" in txt
+        checks["sys_lookup_service_38"] = "pub const SYS_LOOKUP_SERVICE: u64 = 38;" in txt
+        checks["service_lookup_result_struct"] = "pub struct ServiceLookupResult" in txt
+        checks["sys_lookup_service_fn"] = "pub fn sys_lookup_service(" in txt
         checks["cap_kind_audio_pcm_ring_19"] = "pub const CAP_KIND_AUDIO_PCM_RING: u32 = KIND_AUDIO_PCM_RING;" in txt
-        checks["adm_id_awe_218"] = "pub const ADM_ID_AWE: u16 = 218;" in txt
-        checks["awe_service_name"] = 'pub const AWE_SERVICE_NAME: &str = "web.engine.awe";' in txt
+        checks["adm_dynamic_id_base_256"] = "pub const ADM_DYNAMIC_ID_BASE: u16 = 256;" in txt
+        checks["no_hardcoded_adm_id_awe"] = "ADM_ID_AWE" not in txt
+        checks["awe_service_name_dynamic"] = 'pub const AWE_SERVICE_NAME: &str = "abanto.web_engine";' in txt
         checks["asutra_audio_ring_struct"] = "pub struct AsutraAudioRing" in txt
         checks["read_app_context_v2_tail_fn"] = "pub unsafe fn read_app_context_v2_tail(" in txt
     if sdk_client_rs.exists():
         sdk_txt = sdk_client_rs.read_text(encoding="utf-8", errors="replace")
-        checks["sdk_adm_id_awe_218"] = "pub const ADM_ID_AWE: u16 = 218;" in sdk_txt
-        checks["sdk_awe_service_name"] = 'pub const AWE_SERVICE_NAME: &str = "web.engine.awe";' in sdk_txt
+        checks["sdk_adm_dynamic_id_base_256"] = "pub const ADM_DYNAMIC_ID_BASE: u16 = 256;" in sdk_txt
+        checks["sdk_no_hardcoded_adm_id_awe"] = "ADM_ID_AWE" not in sdk_txt
+        checks["sdk_awe_service_name_dynamic"] = 'pub const AWE_SERVICE_NAME: &str = "abanto.web_engine";' in sdk_txt
     if awe_adm_rs.exists():
         adm_txt = awe_adm_rs.read_text(encoding="utf-8", errors="replace")
         checks["adm_exports_table"] = "ADM_EXPORTS" in adm_txt and "module_init" in adm_txt
+        checks["adm_no_hardcoded_adm_id_awe"] = "ADM_ID_AWE" not in adm_txt
+        checks["adm_requests_dynamic_id"] = "if d.module_id < ADM_DYNAMIC_ID_BASE" in adm_txt
+    if browser_rs.exists():
+        br_txt = browser_rs.read_text(encoding="utf-8", errors="replace")
+        checks["browser_no_hardcoded_adm_id_awe"] = "ADM_ID_AWE" not in br_txt
+        checks["browser_uses_lookup_service"] = "sys_lookup_service(AWE_SERVICE_NAME" in br_txt
 
     return checks
 
 
 def cmd_abi(engine_dir: Path) -> int:
-    print("\n[*] Auditing Live Kernel ABI v8.3 (AppContextV2Tail, AudioSubmit=37, ADM_ID_AWE=218)...")
+    print(
+        "\n[*] Auditing Live Kernel ABI v8.3 "
+        "(AppContextV2Tail, AudioSubmit=37, LookupService=38, 'abanto.web_engine')..."
+    )
     source_checks = verify_abi_v83_source_contracts(engine_dir)
     if not source_checks or not all(source_checks.values()):
         print(f"[!] LIVE ABI v8.3 CONTRACT CHECK FAILED: {source_checks}")
@@ -652,21 +671,26 @@ def cmd_abi(engine_dir: Path) -> int:
 
     report_data = {
         **create_report_meta("abi", "x86_64-unknown-none", "PASS"),
-        "abi_version": "v8.3 (Live AppContextV2Tail + AsutraAudioRing)",
+        "abi_version": "v8.3 (Live AppContextV2Tail + AsutraAudioRing + Dynamic Service Registry)",
         "kernel_compatibility": "ABANTO Kernel ABI v8.3 (v8.2 backwards-compatible)",
         "syscall_audio_submit": SYSCALL_AUDIO_SUBMIT,
+        "syscall_lookup_service": SYSCALL_LOOKUP_SERVICE,
         "capability_audio_pcm_ring": CAP_KIND_AUDIO_PCM_RING,
         "audio_ring_va": AUDIO_RING_VA,
         "asutra_audio_ring_magic": "0x44554141",
-        "adm_id_awe": ADM_ID_AWE,
+        "adm_dynamic_id_base": ADM_DYNAMIC_ID_BASE,
         "awe_service": AWE_SERVICE_NAME,
+        "dynamic_service_discovery": True,
         "source_contract_checks": source_checks,
         "tail_negotiation_supported": True,
         "status": "PASS",
     }
     DEFAULT_REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (DEFAULT_REPORT_DIR / "awe_abi_report.json").write_text(json.dumps(report_data, indent=2), encoding="utf-8")
-    print("[+] LIVE ABI v8.3 AUDIT PASSED: AudioSubmit=37, ADM_ID_AWE=218, AppContextV2Tail verified.")
+    print(
+        "[+] LIVE ABI v8.3 AUDIT PASSED: AudioSubmit=37, LookupService=38, "
+        "'abanto.web_engine' dynamic discovery verified."
+    )
     return 0
 
 
