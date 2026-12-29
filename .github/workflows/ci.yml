@@ -1,0 +1,69 @@
+name: Rust & ADM Build Check
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  rust-and-adm-check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout awe-v1.0.0
+        uses: actions/checkout@v4
+
+      - name: Clone abanto-kernel-v8.1 (read-only ABI source)
+        run: |
+          git clone --depth 1 https://github.com/abantoworld/abanto-kernel-v8.1 abanto-kernel-v8.1
+
+      - name: Install Rust nightly-2025-02-01
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2025-02-01
+          components: rust-src
+          targets: x86_64-unknown-none
+
+      - name: Run core workspace tests (11 no_std crates + X.509 Root CA)
+        run: |
+          python3 awe.py audit
+          cargo test --manifest-path abanto-web-engine/Cargo.toml
+
+      - name: Check abanto-kernel-hal with abanto-kernel-v8-1 ABI
+        run: |
+          cargo check --manifest-path abanto-web-engine/Cargo.toml \
+            -p abanto-kernel-hal \
+            --features abanto-kernel-v8-1 \
+            --target x86_64-unknown-none
+
+      - name: Build dual binaries (awe.adm + abanto-browser.aep) via awe.py
+        run: |
+          python3 awe.py build
+          python3 tools/verify_aep8_loader.py
+
+      - name: Build and pack abanto-youtube.aep (AEP8, app_id=0x00a2)
+        run: |
+          mkdir -p abanto-web-engine/target
+          RUSTFLAGS="-C relocation-model=static -C no-redzone=yes -C target-feature=-mmx,-sse,-sse2,+soft-float -C link-arg=-T$PWD/abanto-web-engine/runtime/abanto-youtube-app/app-aep.ld" \
+            cargo build --release \
+            --manifest-path abanto-web-engine/runtime/abanto-youtube-app/Cargo.toml \
+            --target x86_64-unknown-none
+          python3 tools/pack_aep.py \
+            --app-id 0x00a2 \
+            --elf abanto-web-engine/runtime/abanto-youtube-app/target/x86_64-unknown-none/release/abanto-youtube-app \
+            --out abanto-web-engine/target/abanto-youtube.aep
+
+      - name: Run crypto KAT verifier
+        run: |
+          python3 tests/verify_phase4_1_crypto_protocol.py
+
+      - name: Upload awe.adm, abanto-browser.aep and abanto-youtube.aep artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: abanto-web-engine-binaries
+          path: |
+            abanto-web-engine/target/awe.adm
+            abanto-web-engine/target/abanto-browser.aep
+            abanto-web-engine/target/abanto-youtube.aep
