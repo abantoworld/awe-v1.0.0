@@ -15,6 +15,9 @@ use abanto_kernel_hal::HalError;
 pub mod image_formats;
 pub mod av_sync;
 pub mod audio_rfc_check;
+pub mod mp4_mse;
+pub mod wav_pcm;
+pub mod codec_pipeline;
 
 pub struct DecodedImage {
     pub width: u32,

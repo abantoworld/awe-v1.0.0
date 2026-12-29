@@ -15,6 +15,7 @@ use abanto_net::CookieJar;
 use abanto_render::{build_display_list, SoftwareCompositor};
 use abanto_runtime::{EventLoop, OriginStorage};
 
+pub mod awe_client;
 pub mod browser_shell;
 pub mod runtime_pipeline;
 
