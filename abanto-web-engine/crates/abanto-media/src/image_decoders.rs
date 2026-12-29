@@ -1190,7 +1190,7 @@ mod tests {
 
     #[test]
     fn rasterizes_svg_rect_circle_and_path() {
-        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect x="2" y="2" width="10" height="10" fill="#ff0000"/><circle cx="22" cy="22" r="6" fill="blue"/></svg>"#;
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><rect x=\"2\" y=\"2\" width=\"10\" height=\"10\" fill=\"#ff0000\"/><circle cx=\"22\" cy=\"22\" r=\"6\" fill=\"blue\"/></svg>";
         let img = rasterize_svg(svg).unwrap();
         assert_eq!(img.width, 32);
         assert_eq!(img.height, 32);

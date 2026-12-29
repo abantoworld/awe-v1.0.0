@@ -60,6 +60,12 @@ pub struct TrueTypeFont {
 }
 
 #[inline]
+fn ceil_f32(v: f32) -> i32 {
+    let i = v as i32;
+    if v > (i as f32) { i + 1 } else { i }
+}
+
+#[inline]
 fn be_u16(b: &[u8], off: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*b.get(off)?, *b.get(off + 1)?]))
 }
@@ -238,8 +244,8 @@ impl TrueTypeFont {
         let y_max = be_i16(&self.data, g_start + 8).unwrap_or(0) as f32 * scale;
 
         let contours = decode_simple_glyf(&self.data[g_start..g_end], n_contours as usize, scale);
-        let w = ((x_max - x_min).ceil() as i32).max(1).min(256) as usize;
-        let h = ((y_max - y_min).ceil() as i32).max(1).min(256) as usize;
+        let w = ceil_f32(x_max - x_min).max(1).min(256) as usize;
+        let h = ceil_f32(y_max - y_min).max(1).min(256) as usize;
         let mut edges: Vec<((f32, f32), (f32, f32))> = Vec::new();
         for poly in &contours {
             if poly.len() < 2 {
@@ -270,7 +276,7 @@ impl TrueTypeFont {
                     let start_x = pair[0].max(0.0);
                     let end_x = pair[1].min(w as f32);
                     let ix0 = start_x as usize;
-                    let ix1 = (end_x.ceil() as usize).min(w);
+                    let ix1 = (ceil_f32(end_x).max(0) as usize).min(w);
                     for x in ix0..ix1 {
                         let fx0 = x as f32;
                         for sx in 0..2 {
