@@ -7,6 +7,8 @@
 //! (module ID `>= ADM_DYNAMIC_ID_BASE = 256`, resolved via `SyscallNumber::LookupService = 38`)
 //! and shares rendered ARGB8888 frames via `GrantCreate` zero-copy surfaces.
 
+use abanto_kernel_hal::abi_v8_3_live::AbantoIpcSurface;
+
 /// Base module ID assigned dynamically by the ABANTO Kernel v8.3 service registry.
 pub const ADM_DYNAMIC_ID_BASE: u16 = 256;
 pub const AWE_SERVICE_NAME: &str = "abanto.web_engine";
@@ -195,6 +197,10 @@ impl AweIpcResponse {
         framebuffer_grant_id: 0,
     };
 
+    pub const fn zeroed() -> Self {
+        Self::EMPTY
+    }
+
     #[inline]
     pub fn as_ipc_bytes(&self) -> &[u8] {
         unsafe {
@@ -214,9 +220,66 @@ impl AweIpcResponse {
     }
 }
 
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct AweIpcExchange {
+    pub send_ok: bool,
+    pub recv_rc: i64,
+    pub reply_received: bool,
+}
+
+/// Sends an `AweIpcRequest` over `SyscallNumber::IpcSend (5)` and polls `SyscallNumber::IpcRecv (6)`
+/// with a zero-initialized `AweIpcResponse` and `[0u8; 256]` receive buffer.
+/// When `sys_ipc_recv` returns `<= 0` (no reply queued yet), `out_resp` remains cleanly zeroed
+/// instead of exposing uninitialized stack bytes.
+pub fn send_and_recv_awe_ipc(
+    ipc: &AbantoIpcSurface,
+    req: &AweIpcRequest,
+    out_resp: &mut AweIpcResponse,
+) -> AweIpcExchange {
+    *out_resp = AweIpcResponse::zeroed();
+    if ipc.send_frame(req.as_ipc_bytes()).is_err() {
+        return AweIpcExchange {
+            send_ok: false,
+            recv_rc: -22,
+            reply_received: false,
+        };
+    }
+
+    let mut rx_buf = [0u8; 256];
+    match ipc.try_recv_with_rc(&mut rx_buf) {
+        Ok(rc) if rc >= core::mem::size_of::<AweIpcResponse>() as i64 => {
+            let n = (rc as usize).min(rx_buf.len());
+            if let Some(parsed) = AweIpcResponse::from_ipc_bytes(&rx_buf[..n]) {
+                *out_resp = parsed;
+                return AweIpcExchange {
+                    send_ok: true,
+                    recv_rc: rc,
+                    reply_received: true,
+                };
+            }
+            AweIpcExchange {
+                send_ok: true,
+                recv_rc: rc,
+                reply_received: false,
+            }
+        }
+        Ok(rc) => AweIpcExchange {
+            send_ok: true,
+            recv_rc: rc,
+            reply_received: false,
+        },
+        Err(_) => AweIpcExchange {
+            send_ok: true,
+            recv_rc: -5,
+            reply_received: false,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use abanto_kernel_hal::abi_v8_3_readiness::OptionalCapStatus;
     use core::mem::size_of;
 
     #[test]
@@ -242,5 +305,23 @@ mod tests {
         assert_eq!(bind_fb.framebuffer_grant_id(), 0xCAFE_BABE_1234);
 
         assert!(AweIpcRequest::navigate(7, 1, "").is_err());
+
+        // Ensure dirty AweIpcResponse is zeroed cleanly on failed/missing IPC send_and_recv
+        let ipc = AbantoIpcSurface::from_cap(OptionalCapStatus::Missing);
+        let mut resp = AweIpcResponse {
+            status: -1,
+            session_id: 99,
+            http_status: 161,
+            tls_verified: 1,
+            audio_active: 1,
+            root_ca_count: 14,
+            active_sessions: 3,
+            rendered_frames: 768,
+            framebuffer_grant_id: 42,
+        };
+        let ex = send_and_recv_awe_ipc(&ipc, &create, &mut resp);
+        assert!(!ex.send_ok);
+        assert!(!ex.reply_received);
+        assert_eq!(resp, AweIpcResponse::zeroed());
     }
 }

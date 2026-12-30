@@ -26,7 +26,7 @@ use crate::abi_v8_3_readiness::{
 #[cfg(feature = "abanto-kernel-v8-1")]
 pub use abanto_abi::grant::GrantCreateRequest;
 #[cfg(feature = "abanto-kernel-v8-1")]
-pub use abanto_abi::syscall::sys_grant_create;
+pub use abanto_abi::syscall::{sys_grant_create, sys_ipc_recv, sys_ipc_send};
 use crate::memory_budget::validate_ring3_user_ptr;
 use crate::{
     AudioSink, DirtyRect, FramebufferDevice, HalError, IpcChannel, KernelHal, NetDevice,
@@ -91,8 +91,30 @@ pub const DYNAMIC_ARENA_CHUNK_BYTES: usize = 4 * 1024 * 1024; // 4 MiB growth in
 pub const AUDIO_FLAG_DRAIN: u64 = 1 << 0;
 pub const AUDIO_FLAG_WAIT: u64 = 1 << 1;
 
+pub const GRANT_MAGIC: u32 = 0x4752_5438; // "GRT8"
+pub const GRANT_PERM_RW: u32 = 3;
+pub const GRANT_FLAG_2M_HUGE: u32 = 1 << 1;
+pub const GRANT_PEER_ANY_ADM: u64 = 0;
+pub const GRANT_MAX_PAGES_4K: usize = 64;
+pub const GRANT_MAX_4K_BYTES: usize = GRANT_MAX_PAGES_4K * PAGE_SIZE_4K; // 262_144
+pub const GRANT_HUGE_2M_ALIGN: u64 = 2 * 1024 * 1024;
 pub const GRANT_RIGHT_READ: u64 = 1 << 0;
 pub const GRANT_RIGHT_WRITE: u64 = 1 << 1;
+
+/// Official 48-byte zero-copy grant creation request (`SyscallNumber::GrantCreate = 27`).
+#[cfg(not(feature = "abanto-kernel-v8-1"))]
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct GrantCreateRequest {
+    pub magic: u32,
+    pub perms: u32,
+    pub flags: u32,
+    pub _pad: u32,
+    pub owner_va: u64,
+    pub byte_len: u64,
+    pub peer_domain: u64,
+    pub out_grant_id: u64,
+}
 
 const HOST_ENOSYS: i64 = -38;
 
@@ -251,9 +273,14 @@ pub fn sys_audio_submit(cap_handle: u64, submitted_frames: u64, flags: u64) -> i
 
 #[inline]
 pub fn sys_ipc_send_v83(cap_handle: u64, payload: &[u8]) -> i64 {
-    if payload.is_empty() || payload.len() > IPC_MSG_MAX {
+    if cap_handle == 0 || payload.is_empty() || payload.len() > IPC_MSG_MAX {
         return -22; // EINVAL
     }
+    #[cfg(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none"))]
+    {
+        sys_ipc_send(cap_handle, payload)
+    }
+    #[cfg(not(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none")))]
     unsafe {
         raw_syscall3(
             SYS_IPC_SEND,
@@ -266,9 +293,15 @@ pub fn sys_ipc_send_v83(cap_handle: u64, payload: &[u8]) -> i64 {
 
 #[inline]
 pub fn sys_ipc_recv_v83(cap_handle: u64, out: &mut [u8]) -> i64 {
-    if out.is_empty() {
+    out.fill(0);
+    if cap_handle == 0 || out.is_empty() {
         return -22;
     }
+    #[cfg(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none"))]
+    {
+        sys_ipc_recv(cap_handle, out)
+    }
+    #[cfg(not(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none")))]
     unsafe {
         raw_syscall3(
             SYS_IPC_RECV,
@@ -290,13 +323,85 @@ pub fn sys_gdi_dispatch_v83(cap_handle: u64, cmd_ptr: u64, cmd_len: u64) -> i64 
 }
 
 /// Creates a zero-copy grant (`SyscallNumber::GrantCreate = 27`).
-/// Official ABI v8.3 signature passes `(req_ptr, core::mem::size_of::<GrantCreateRequest>(), 0)`.
+/// Official ABI v8.3 signature passes `(req_ptr, size_of::<GrantCreateRequest>(), 0)` with `GRANT_MAGIC`.
+/// Enforces 4096-byte page alignment on `owner_va` and `byte_len` and `<= 64` 4K pages (`262_144` bytes)
+/// unless `GRANT_FLAG_2M_HUGE` is set with a 2 MiB-aligned buffer.
 #[inline]
-pub fn sys_grant_create_v83(req_ptr: u64, req_size: u64) -> i64 {
-    if req_ptr == 0 || req_size == 0 {
+pub fn sys_grant_create_v83(req: &mut GrantCreateRequest) -> i64 {
+    let page_mask = (PAGE_SIZE_4K as u64) - 1;
+    if req.magic != GRANT_MAGIC
+        || req.owner_va == 0
+        || req.byte_len == 0
+        || (req.owner_va & page_mask) != 0
+        || (req.byte_len & page_mask) != 0
+    {
         return -22; // EINVAL
     }
-    unsafe { raw_syscall3(SYS_GRANT_CREATE, req_ptr, req_size, 0) }
+    if (req.flags & GRANT_FLAG_2M_HUGE) == 0 {
+        if req.byte_len > GRANT_MAX_4K_BYTES as u64 {
+            return -22;
+        }
+    } else if (req.owner_va & (GRANT_HUGE_2M_ALIGN - 1)) != 0 {
+        return -22;
+    }
+
+    req.out_grant_id = 0;
+    let rc = {
+        #[cfg(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none"))]
+        {
+            sys_grant_create(req)
+        }
+        #[cfg(not(all(feature = "abanto-kernel-v8-1", target_arch = "x86_64", target_os = "none")))]
+        unsafe {
+            raw_syscall3(
+                SYS_GRANT_CREATE,
+                req as *mut GrantCreateRequest as u64,
+                size_of::<GrantCreateRequest>() as u64,
+                0,
+            )
+        }
+    };
+    if rc >= 0 && req.out_grant_id == 0 && rc > 0 {
+        req.out_grant_id = rc as u64;
+    }
+    rc
+}
+
+/// Allocates a GrantCreate entry for a page-aligned Ring-3 surface and returns `(rc, out_grant_id)`.
+pub fn grant_create_surface_v83(
+    owner_va: u64,
+    raw_byte_len: usize,
+    peer_domain: u64,
+    perms: u32,
+) -> (i64, u64) {
+    let page_mask = PAGE_SIZE_4K - 1;
+    if owner_va == 0 || raw_byte_len == 0 || (owner_va & page_mask as u64) != 0 {
+        return (-22, 0);
+    }
+    let Some(aligned_len) = raw_byte_len.checked_add(page_mask).map(|v| v & !page_mask) else {
+        return (-22, 0);
+    };
+    let flags = if aligned_len > GRANT_MAX_4K_BYTES {
+        if (owner_va & (GRANT_HUGE_2M_ALIGN - 1)) != 0 {
+            return (-22, 0);
+        }
+        GRANT_FLAG_2M_HUGE
+    } else {
+        0
+    };
+    let mut req = GrantCreateRequest {
+        magic: GRANT_MAGIC,
+        perms,
+        flags,
+        _pad: 0,
+        owner_va,
+        byte_len: aligned_len as u64,
+        peer_domain,
+        out_grant_id: 0,
+    };
+    let rc = sys_grant_create_v83(&mut req);
+    let grant_id = if rc >= 0 { req.out_grant_id } else { 0 };
+    (rc, grant_id)
 }
 
 #[inline]
@@ -760,17 +865,22 @@ impl AbantoIpcSurface {
     }
 
     pub fn try_recv_into(&self, buf: &mut [u8]) -> Result<usize, HalError> {
-        let tok = self.ipc_cap.token().ok_or(HalError::CapabilityDenied)?;
-        if buf.is_empty() || validate_ring3_user_ptr(buf.as_mut_ptr() as u64, buf.len(), 1).is_err()
-        {
-            return Err(HalError::InvalidArgument);
-        }
-        let rc = sys_ipc_recv_v83(tok.handle, buf);
+        let rc = self.try_recv_with_rc(buf)?;
         if rc <= 0 {
             Ok(0)
         } else {
             Ok((rc as usize).min(buf.len()))
         }
+    }
+
+    pub fn try_recv_with_rc(&self, buf: &mut [u8]) -> Result<i64, HalError> {
+        buf.fill(0);
+        let tok = self.ipc_cap.token().ok_or(HalError::CapabilityDenied)?;
+        if buf.is_empty() || validate_ring3_user_ptr(buf.as_mut_ptr() as u64, buf.len(), 1).is_err()
+        {
+            return Err(HalError::InvalidArgument);
+        }
+        Ok(sys_ipc_recv_v83(tok.handle, buf))
     }
 }
 
@@ -1097,7 +1207,26 @@ impl AbantoAweFramebuffer {
         gpu_ring_handle: u64,
         ipc_cap: OptionalCapStatus,
     ) -> Self {
-        Self::from_static_surface_with_grant(surface, width, height, -38, gpu_ring_handle, ipc_cap)
+        let surface_bytes = core::mem::size_of_val(surface);
+        let req_bytes = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(4);
+        let grant_len = req_bytes.min(surface_bytes);
+        let (grant_rc, grant_id) = grant_create_surface_v83(
+            surface.as_ptr() as u64,
+            grant_len,
+            GRANT_PEER_ANY_ADM,
+            GRANT_PERM_RW,
+        );
+        Self::from_static_surface_with_grant(
+            surface,
+            width,
+            height,
+            grant_rc,
+            grant_id,
+            gpu_ring_handle,
+            ipc_cap,
+        )
     }
 
     pub fn from_static_surface_with_grant(
@@ -1105,6 +1234,7 @@ impl AbantoAweFramebuffer {
         width: u32,
         height: u32,
         grant_rc: i64,
+        grant_id: u64,
         gpu_ring_handle: u64,
         ipc_cap: OptionalCapStatus,
     ) -> Self {
@@ -1113,7 +1243,7 @@ impl AbantoAweFramebuffer {
             surface_len_pixels: surface.len(),
             width,
             height,
-            grant_id: if grant_rc > 0 { grant_rc as u64 } else { 0 },
+            grant_id: if grant_rc >= 0 { grant_id } else { 0 },
             grant_rc,
             gpu_ring_handle,
             ipc_cap,
@@ -1148,7 +1278,10 @@ impl FramebufferDevice for AbantoAweFramebuffer {
     }
 
     fn present_argb8888(&mut self, pixels: &[u32], dirty: &[DirtyRect]) -> Result<(), HalError> {
-        if !self.surface_ptr.is_null() && self.surface_len_pixels > 0 {
+        if !self.surface_ptr.is_null()
+            && self.surface_len_pixels > 0
+            && pixels.as_ptr() != self.surface_ptr as *const u32
+        {
             let max_copy = pixels.len().min(self.surface_len_pixels);
             unsafe {
                 core::ptr::copy_nonoverlapping(pixels.as_ptr(), self.surface_ptr, max_copy);
@@ -1396,6 +1529,10 @@ mod tests {
         assert_eq!(size_of::<AsutraAudioRing>(), 4096);
         assert_eq!(size_of::<AppContextV2Tail>(), 208);
         assert_eq!(size_of::<ServiceLookupResult>(), 88);
+        assert_eq!(size_of::<GrantCreateRequest>(), 48);
+        assert_eq!(GRANT_MAGIC, 0x4752_5438);
+        assert_eq!(GRANT_MAX_PAGES_4K, 64);
+        assert_eq!(GRANT_MAX_4K_BYTES, 262_144);
 
         let mut res = ServiceLookupResult::EMPTY;
         assert!(!res.is_valid());
@@ -1415,6 +1552,29 @@ mod tests {
         // Host stub must return -38 (ENOSYS) cleanly without executing raw Linux syscall 38
         assert!(sys_lookup_service(AWE_SERVICE_NAME, &mut res) < 0);
         assert!(!res.is_valid());
-        assert_eq!(sys_grant_create_v83(0, 0), -22);
+
+        // GrantCreate validation & host ENOSYS stub checks
+        let mut req = GrantCreateRequest {
+            magic: 0,
+            perms: GRANT_PERM_RW,
+            flags: 0,
+            _pad: 0,
+            owner_va: 0x0300_0000,
+            byte_len: 320 * 200 * 4, // non-page-aligned
+            peer_domain: GRANT_PEER_ANY_ADM,
+            out_grant_id: 0,
+        };
+        assert_eq!(sys_grant_create_v83(&mut req), -22);
+        req.magic = GRANT_MAGIC;
+        assert_eq!(sys_grant_create_v83(&mut req), -22); // unaligned byte_len
+        req.byte_len = 63 * 4096; // 258_048 <= 262_144
+        assert_eq!(sys_grant_create_v83(&mut req), HOST_ENOSYS);
+        req.byte_len = 65 * 4096; // > 64 4K pages without GRANT_FLAG_2M_HUGE
+        assert_eq!(sys_grant_create_v83(&mut req), -22);
+
+        // sys_ipc_recv_v83 always zeroes buffer before returning
+        let mut rx_buf = [0xA1u8; 32];
+        assert_eq!(sys_ipc_recv_v83(1, &mut rx_buf), HOST_ENOSYS);
+        assert!(rx_buf.iter().all(|&b| b == 0));
     }
 }
