@@ -1,0 +1,78 @@
+================================================================================
+ABANTO WEB ENGINE (awe-v1.0.0) - OFFICIAL ABI v8.3 ALIGNMENT PROMPT
+================================================================================
+
+CONTEXT & ROOT CAUSE ANALYSIS:
+Currently, `abanto-browser.aep` falls back to `tier=LegacyV82` (`dom=1 gen=0 mask=0x0 lookup_sys=38 ok=false grant=0`) even though `abanto-kernel-v8.1` (v8.3.5) and `awe.adm` (`abanto.web_engine`, `dynamic_id=257`, `net(212)=true`, `gdi(217)=true`, `input=true`) are running in live ABI v8.3 mode.
+
+We identified the exact three struct/offset mismatches between `awe-v1.0.0` (`abi_v8_3_live.rs`) and the official `abanto-abi` crate in `abanto-kernel-v8.1`:
+
+1. `AppContextV2Tail` Offset & Magic Mismatch:
+   - `abi_v8_3_live.rs` was reading `AppContextV2Tail` at byte offset `280` (`0x118`) and checking magic `"ANTAEPV2"`.
+   - The official kernel writes `AppContextV2Tail` at byte offset `512` (`AEP_CONTEXT_V2_TAIL_OFFSET = 512` / `0x200`) inside `AEP_CONTEXT_VA`, using magic `0x4145_5056_3254_4149` (`"AEPV2TAI"`) and `version = 2`.
+
+2. `ServiceLookupResult` (Syscall 38 / `LookupService`) Struct Mismatch:
+   - `abi_v8_3_live.rs` expected custom `status` / `module_id` fields.
+   - The official kernel Syscall 38 takes `(name_ptr, name_len, out_ptr)`, writes the official `ServiceLookupResult` layout below, and returns `service_id as i64 >= 1` on success.
+
+3. `GrantCreate` (Syscall 27) Signature Mismatch:
+   - The official kernel Syscall 27 takes `(req_ptr, size_of::<GrantCreateRequest>(), 0)` where `req` is `abanto_abi::grant::GrantCreateRequest` initialized with `GRANT_MAGIC`.
+
+--------------------------------------------------------------------------------
+EXACT OFFICIAL `abanto-abi` DEFINITIONS (SINGLE SOURCE OF TRUTH):
+--------------------------------------------------------------------------------
+
+1. `AppContextV2Tail` (Offset 512 / `0x200`):
+```rust
+pub const AEP_CONTEXT_V2_TAIL_OFFSET: usize = 512;
+pub const AEP_CONTEXT_V2_TAIL_MAGIC: u64 = 0x4145_5056_3254_4149; // "AEPV2TAI"
+pub const AEP_CONTEXT_V2_TAIL_VERSION: u16 = 2;
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct AppContextV2Tail {
+    pub magic: u64,
+    pub version: u16,
+    pub dynamic_service_count: u16,
+    pub flags: u32,
+    pub net_sock_cap: CapabilityToken,
+    pub ipc_cap: CapabilityToken,
+    pub input_cap: CapabilityToken,
+    pub audio_cap: CapabilityToken,
+}
+```
+
+2. `SyscallNumber::LookupService` (38) & `ServiceLookupResult`:
+```rust
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ServiceLookupResult {
+    pub service_id: u16,
+    pub slot_id: u16,
+    pub pkg_kind: u8,
+    pub flags: u8,
+    pub name_len: u8,
+    pub _pad: u8,
+    pub ipc_cap: CapabilityToken,
+    pub service_name: [u8; 32],
+}
+```
+
+3. `SyscallNumber::GrantCreate` (27):
+- Pass `(req_ptr, core::mem::size_of::<GrantCreateRequest>(), 0)` where `req` is `abanto_abi::grant::GrantCreateRequest` initialized with `GRANT_MAGIC`.
+
+--------------------------------------------------------------------------------
+REQUIRED TASKS IN `awe-v1.0.0` (DO NOT MODIFY `abanto-kernel-v8.1`):
+--------------------------------------------------------------------------------
+1. Keep `abanto-kernel-v8.1` 100% untouched. Make all changes strictly inside `awe-v1.0.0`.
+2. Update `abanto-web-engine/crates/abanto-kernel-hal/src/abi_v8_3_live.rs` and `abanto-web-engine/runtime/abanto-browser-app/src/main.rs` (plus `abanto-sdk` if applicable) so that:
+   - Prefer importing/re-exporting official `abanto_abi` types (`AppContextV2Tail`, `ServiceLookupResult`, `GrantCreateRequest`, `sys_lookup_service`, `sys_grant_create`) directly when `abanto-abi` is linked, AND ensure any standalone/fallback definitions match the exact official offsets (`512`), magic (`0x4145_5056_3254_4149`), and struct layouts above.
+   - `read_app_context_v2_tail` reads from `AEP_CONTEXT_VA + 512` (`AEP_CONTEXT_V2_TAIL_OFFSET`) and validates `magic == 0x4145_5056_3254_4149` and `version == 2`.
+   - `sys_lookup_service("abanto.web_engine", ...)` uses the exact `ServiceLookupResult` layout, checks `rc >= 1` (`service_id >= 256`), and extracts `ipc_cap` cleanly.
+   - `sys_grant_create_v83` passes `(req_ptr, size_of::<GrantCreateRequest>(), 0)` with `GRANT_MAGIC`.
+3. Improve `abanto-browser-app/src/main.rs` diagnostics & rendering:
+   - Log raw `lookup_rc`, `service_id`, `slot_id`, `ipc_cap.kind`, and `grant_rc` during startup so any kernel status is visible in serial logs.
+   - Emit real `AsutraCommandRing` drawing commands (`ClearScanout`, `DrawSpatialPanel`, `PresentFlip`) into `gpu_ring_cap` when presenting frames so the browser UI renders visibly in the ASUTRA GUI window.
+4. Preserve strict `#![no_std]` and zero-heap (`no std`) compliance across all 11 crates.
+5. Run `python3 awe.py audit` and `python3 awe.py build` to verify clean compilation and generate updated `awe.adm` and `abanto-browser.aep` binaries.
+6. Show `git diff --stat` and the build verification output in your response.

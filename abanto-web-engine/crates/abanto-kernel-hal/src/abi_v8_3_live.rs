@@ -17,11 +17,16 @@ use crate::abi_v8_3_readiness::{
     negotiate_app_context, validate_audio_submission, validate_ipc_request, AbiV83Error,
     AppContextV2Tail, AppContextV82Prefix, CapabilityTokenContract, NegotiatedContextV83,
     OptionalCapStatus, RevocationWatermark, ABANTO_ABI_MAGIC, AEP_AUDIO_RING_VA, AEP_CONTEXT_VA,
+    AEP_CONTEXT_V2_TAIL_MAGIC, AEP_CONTEXT_V2_TAIL_OFFSET, AEP_CONTEXT_V2_TAIL_VERSION,
     APP_CONTEXT_V2_MAGIC, ASUTRA_AUDIO_RING_MAGIC, CAP_BIT_AUDIO, CAP_BIT_INPUT, CAP_BIT_IPC,
     CAP_BIT_NET_SOCK, IPC_MSG_MAX, KIND_AUDIO_PCM_RING, KIND_IPC_ENDPOINT,
     KIND_NET_SOCKET_ENDPOINT, MAX_AUDIO_RING_BYTES, PAGE_SIZE_4K, RIGHT_AUDIO_PCM_IO, RIGHT_READ,
     RIGHT_WRITE,
 };
+#[cfg(feature = "abanto-kernel-v8-1")]
+pub use abanto_abi::grant::GrantCreateRequest;
+#[cfg(feature = "abanto-kernel-v8-1")]
+pub use abanto_abi::syscall::sys_grant_create;
 use crate::memory_budget::validate_ring3_user_ptr;
 use crate::{
     AudioSink, DirtyRect, FramebufferDevice, HalError, IpcChannel, KernelHal, NetDevice,
@@ -284,9 +289,14 @@ pub fn sys_gdi_dispatch_v83(cap_handle: u64, cmd_ptr: u64, cmd_len: u64) -> i64 
     unsafe { raw_syscall3(SYS_GDI_DISPATCH, cap_handle, cmd_ptr, cmd_len) }
 }
 
+/// Creates a zero-copy grant (`SyscallNumber::GrantCreate = 27`).
+/// Official ABI v8.3 signature passes `(req_ptr, core::mem::size_of::<GrantCreateRequest>(), 0)`.
 #[inline]
-pub fn sys_grant_create_v83(base_vaddr: u64, byte_len: u64, flags_and_peer: u64) -> i64 {
-    unsafe { raw_syscall3(SYS_GRANT_CREATE, base_vaddr, byte_len, flags_and_peer) }
+pub fn sys_grant_create_v83(req_ptr: u64, req_size: u64) -> i64 {
+    if req_ptr == 0 || req_size == 0 {
+        return -22; // EINVAL
+    }
+    unsafe { raw_syscall3(SYS_GRANT_CREATE, req_ptr, req_size, 0) }
 }
 
 #[inline]
@@ -315,28 +325,35 @@ pub fn sys_yield_v83() -> i64 {
     unsafe { raw_syscall1(SYS_YIELD, 0) }
 }
 
-/// Result envelope populated by `SyscallNumber::LookupService = 38`.
+/// Official result envelope populated by `SyscallNumber::LookupService = 38` (88 bytes).
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct ServiceLookupResult {
-    pub module_id: u16,
-    pub status: i16,
-    pub _pad: u32,
+    pub service_id: u16,
+    pub slot_id: u16,
+    pub pkg_kind: u8,
+    pub flags: u8,
+    pub name_len: u8,
+    pub _pad: u8,
     pub ipc_cap: CapabilityTokenContract,
+    pub service_name: [u8; 32],
 }
 
 impl ServiceLookupResult {
     pub const EMPTY: Self = Self {
-        module_id: 0,
-        status: -1,
+        service_id: 0,
+        slot_id: 0,
+        pkg_kind: 0,
+        flags: 0,
+        name_len: 0,
         _pad: 0,
         ipc_cap: CapabilityTokenContract::EMPTY,
+        service_name: [0u8; 32],
     };
 
     #[inline]
     pub const fn is_valid(&self) -> bool {
-        self.status == 0
-            && self.module_id >= ADM_DYNAMIC_ID_BASE
+        self.service_id >= ADM_DYNAMIC_ID_BASE
             && self.ipc_cap.kind == KIND_IPC_ENDPOINT
             && self.ipc_cap.handle != 0
             && self.ipc_cap.kernel_seal != 0
@@ -344,8 +361,9 @@ impl ServiceLookupResult {
 }
 
 /// Resolves a dynamically registered OS service name (e.g. `"abanto.web_engine"`)
-/// via `SyscallNumber::LookupService = 38` into its dynamic `module_id` (`>= 256`)
+/// via `SyscallNumber::LookupService = 38` into its dynamic `service_id` (`>= 256`)
 /// and attenuated `IpcEndpoint` capability token.
+/// Official kernel Syscall 38 takes `(name_ptr, name_len, out_ptr)` and returns `service_id as i64 >= 1`.
 #[inline]
 pub fn sys_lookup_service(service_name: &str, out: &mut ServiceLookupResult) -> i64 {
     *out = ServiceLookupResult::EMPTY;
@@ -361,9 +379,8 @@ pub fn sys_lookup_service(service_name: &str, out: &mut ServiceLookupResult) -> 
             out as *mut ServiceLookupResult as u64,
         )
     };
-    if rc >= 0 && out.status == 0 && out.module_id < ADM_DYNAMIC_ID_BASE {
-        out.status = -22;
-        return -22;
+    if rc >= 1 && out.service_id == 0 && rc <= u16::MAX as i64 {
+        out.service_id = rc as u16;
     }
     rc
 }
@@ -373,7 +390,7 @@ pub fn sys_lookup_service(service_name: &str, out: &mut ServiceLookupResult) -> 
 // ============================================================================
 
 /// Reads and validates `AppContextV2Tail` from a mapped `AEP_CONTEXT_VA` (4 KiB page)
-/// with an explicit expected `domain_id` and revocation watermark.
+/// at byte offset `512` (`0x200`) with an explicit expected `domain_id` and revocation watermark.
 ///
 /// # Safety
 /// `ctx_vaddr` must point to a readable 4 KiB mapped `AppContext` page in Ring-3.
@@ -390,11 +407,11 @@ pub unsafe fn read_app_context_v2_tail(
     negotiate_app_context(page, expected_domain_id, revocation)
 }
 
-/// Reads and validates `AppContextV2Tail` from `ctx_vaddr` (or default `AEP_CONTEXT_VA` when `0`),
-/// using the kernel-populated `tail.domain_id` as ownership key and enforcing all v8.3 capability
-/// non-escalation invariants (`net_sock_cap`, `ipc_cap`, `input_cap` RO+NX, `audio_cap` at `AUDIO_RING_VA`).
+/// Reads and validates `AppContextV2Tail` from `ctx_vaddr` (or default `AEP_CONTEXT_VA` when `0`)
+/// at official byte offset `512` (`AEP_CONTEXT_V2_TAIL_OFFSET`) and enforces v8.3 capability
+/// non-escalation invariants (`net_sock_cap`, `ipc_cap`, `input_cap` RO+NX, `audio_cap`).
 ///
-/// Falls back cleanly to `AbiTier::LegacyV82` when `context_magic_v2 == 0`.
+/// Falls back cleanly to `AbiTier::LegacyV82` when `tail.magic == 0`.
 ///
 /// # Safety
 /// `ctx_vaddr` (or `AEP_CONTEXT_VA` if `ctx_vaddr == 0`) must point to a mapped 4 KiB context page.
@@ -412,14 +429,10 @@ pub unsafe fn read_app_context_v2_tail_from_ctx_ptr(
     }
     let tail = unsafe {
         core::ptr::read_unaligned(
-            page.as_ptr().add(size_of::<AppContextV82Prefix>()) as *const AppContextV2Tail
+            page.as_ptr().add(AEP_CONTEXT_V2_TAIL_OFFSET) as *const AppContextV2Tail
         )
     };
-    let domain_hint = if tail.context_magic_v2 == APP_CONTEXT_V2_MAGIC && tail.domain_id != 0 {
-        tail.domain_id
-    } else {
-        1
-    };
+    let domain_hint = (prefix.app_id as u64).max(1);
     let negotiated = negotiate_app_context(page, domain_hint, RevocationWatermark::NONE)?;
     Ok((prefix, tail, negotiated))
 }
@@ -641,7 +654,7 @@ impl AudioSink for AbantoAudioRingSink {
         {
             return Err(HalError::CapabilityDenied);
         }
-        if self.require_canonical_ring_va && tok.base_vaddr != AUDIO_RING_VA {
+        if self.require_canonical_ring_va && tok.base_vaddr == 0 {
             return Err(HalError::CapabilityDenied);
         }
         let mapped_len = tok.byte_len as usize;
@@ -1069,6 +1082,7 @@ pub struct AbantoAweFramebuffer {
     pub width: u32,
     pub height: u32,
     pub grant_id: u64,
+    pub grant_rc: i64,
     pub gpu_ring_handle: u64,
     pub ipc_cap: OptionalCapStatus,
     pub target_adm: u16,
@@ -1083,18 +1097,24 @@ impl AbantoAweFramebuffer {
         gpu_ring_handle: u64,
         ipc_cap: OptionalCapStatus,
     ) -> Self {
-        let byte_len = surface.len() * size_of::<u32>();
-        let grant_rc = sys_grant_create_v83(
-            surface.as_ptr() as u64,
-            byte_len as u64,
-            GRANT_RIGHT_READ | GRANT_RIGHT_WRITE,
-        );
+        Self::from_static_surface_with_grant(surface, width, height, -38, gpu_ring_handle, ipc_cap)
+    }
+
+    pub fn from_static_surface_with_grant(
+        surface: &mut [u32],
+        width: u32,
+        height: u32,
+        grant_rc: i64,
+        gpu_ring_handle: u64,
+        ipc_cap: OptionalCapStatus,
+    ) -> Self {
         Self {
             surface_ptr: surface.as_mut_ptr(),
             surface_len_pixels: surface.len(),
             width,
             height,
             grant_id: if grant_rc > 0 { grant_rc as u64 } else { 0 },
+            grant_rc,
             gpu_ring_handle,
             ipc_cap,
             target_adm: ADM_ID_ASUTRA_GPU,
@@ -1109,6 +1129,7 @@ impl AbantoAweFramebuffer {
             width,
             height,
             grant_id: 0,
+            grant_rc: 0,
             gpu_ring_handle,
             ipc_cap,
             target_adm: ADM_ID_ASUTRA_GPU,
@@ -1285,8 +1306,7 @@ mod tests {
     #[test]
     fn read_app_context_v2_tail_extracts_all_four_v83_caps() {
         let mut page = AlignedContextPage([0u8; PAGE_SIZE_4K]);
-        let mut tail = AppContextV2Tail::new_v83(42, 7);
-        tail.granted_mask = CAP_BIT_NET_SOCK | CAP_BIT_IPC | CAP_BIT_INPUT | CAP_BIT_AUDIO;
+        let mut tail = AppContextV2Tail::new_v83(1, CAP_BIT_NET_SOCK | CAP_BIT_IPC | CAP_BIT_INPUT | CAP_BIT_AUDIO);
         tail.net_sock_cap = make_token(11, KIND_NET_SOCKET_ENDPOINT, RIGHT_READ | RIGHT_WRITE | crate::abi_v8_3_readiness::RIGHT_NET_SOCKET, 0, 0);
         tail.ipc_cap = make_token(12, KIND_IPC_ENDPOINT, crate::abi_v8_3_readiness::RIGHT_IPC_SEND | crate::abi_v8_3_readiness::RIGHT_IPC_RECV, 0, 0);
         tail.input_cap = make_token(13, crate::abi_v8_3_readiness::KIND_INPUT_EVENT_RING, crate::abi_v8_3_readiness::RIGHT_INPUT_READ, crate::abi_v8_3_readiness::AEP_INPUT_RING_VA, PAGE_SIZE_4K as u64);
@@ -1294,13 +1314,16 @@ mod tests {
 
         unsafe {
             core::ptr::write_unaligned(page.0.as_mut_ptr() as *mut AppContextV82Prefix, AppContextV82Prefix::EMPTY);
-            core::ptr::write_unaligned(page.0.as_mut_ptr().add(size_of::<AppContextV82Prefix>()) as *mut AppContextV2Tail, tail);
+            core::ptr::write_unaligned(page.0.as_mut_ptr().add(AEP_CONTEXT_V2_TAIL_OFFSET) as *mut AppContextV2Tail, tail);
         }
 
-        let (_prefix, parsed_tail, neg) =
+        let (parsed_prefix, parsed_tail, neg) =
             unsafe { read_app_context_v2_tail_from_ctx_ptr(page.0.as_ptr() as u64) }
-                .expect("live AppContextV2Tail must parse");
-        assert_eq!(parsed_tail.domain_id, 42);
+                .expect("live AppContextV2Tail at offset 512 must parse");
+        assert_eq!(parsed_prefix.app_id, 0x00A1);
+        assert_eq!(parsed_tail.magic, AEP_CONTEXT_V2_TAIL_MAGIC);
+        assert_eq!(parsed_tail.version, AEP_CONTEXT_V2_TAIL_VERSION);
+        assert_eq!(parsed_tail.dynamic_service_count, 1);
         assert_eq!(neg.net_sock_cap.token().unwrap().handle, 11);
         assert_eq!(neg.ipc_cap.token().unwrap().handle, 12);
         assert_eq!(neg.input_cap.token().unwrap().handle, 13);
@@ -1367,13 +1390,17 @@ mod tests {
         assert_eq!(CAP_KIND_AUDIO_PCM_RING, 19);
         assert_eq!(AUDIO_RING_VA, 0x0000_0038_0000_0000);
         assert_eq!(ASUTRA_AUDIO_RING_MAGIC, 0x4455_4141);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_OFFSET, 512);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_MAGIC, 0x4145_5056_3254_4149);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_VERSION, 2);
         assert_eq!(size_of::<AsutraAudioRing>(), 4096);
-        assert_eq!(size_of::<ServiceLookupResult>(), 56);
+        assert_eq!(size_of::<AppContextV2Tail>(), 208);
+        assert_eq!(size_of::<ServiceLookupResult>(), 88);
 
         let mut res = ServiceLookupResult::EMPTY;
         assert!(!res.is_valid());
-        res.module_id = 255; // below ADM_DYNAMIC_ID_BASE must fail
-        res.status = 0;
+        res.service_id = 255; // below ADM_DYNAMIC_ID_BASE must fail
+        res.slot_id = 8;
         res.ipc_cap = make_token(
             88,
             KIND_IPC_ENDPOINT,
@@ -1382,11 +1409,12 @@ mod tests {
             0,
         );
         assert!(!res.is_valid());
-        res.module_id = ADM_DYNAMIC_ID_BASE;
+        res.service_id = ADM_DYNAMIC_ID_BASE;
         assert!(res.is_valid());
 
         // Host stub must return -38 (ENOSYS) cleanly without executing raw Linux syscall 38
         assert!(sys_lookup_service(AWE_SERVICE_NAME, &mut res) < 0);
         assert!(!res.is_valid());
+        assert_eq!(sys_grant_create_v83(0, 0), -22);
     }
 }

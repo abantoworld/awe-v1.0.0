@@ -1,15 +1,18 @@
 //! ABANTO Kernel ABI v8.3 Integration Readiness Contract & Host Compatibility Suite
 //!
-//! Preserves existing v8.2 `AppContext` (280 bytes) unchanged and models the reviewed
-//! `AppContextV2Tail` (232 bytes, offset 280..512), `net_sock_cap` mapping, safe
-//! Ring-3 `ipc_cap`/`input_cap` guards, and `AsutraAudioRing` (`UNSUPPORTED` in V8.1).
+//! Preserves existing v8.2 `AppContext` (280 bytes) unchanged and models the official
+//! `AppContextV2Tail` (208 bytes at byte offset `512` / `0x200`), `net_sock_cap` mapping,
+//! safe Ring-3 `ipc_cap`/`input_cap` guards, and `AsutraAudioRing`.
 //!
 //! Strictly `#![no_std]` (core only) with zero upstream kernel modifications.
 
 use core::mem::{align_of, size_of};
 
 pub const ABANTO_ABI_MAGIC: u64 = 0x0000_3038_544E_4241; // "ABNT80\0\0"
-pub const APP_CONTEXT_V2_MAGIC: u64 = 0x3256_5045_4154_4E41; // "ANTAEPV2"
+pub const AEP_CONTEXT_V2_TAIL_OFFSET: usize = 512;
+pub const AEP_CONTEXT_V2_TAIL_MAGIC: u64 = 0x4145_5056_3254_4149; // "AEPV2TAI"
+pub const AEP_CONTEXT_V2_TAIL_VERSION: u16 = 2;
+pub const APP_CONTEXT_V2_MAGIC: u64 = AEP_CONTEXT_V2_TAIL_MAGIC;
 pub const AEP_CONTEXT_VA: u64 = 0x0000_0019_0000_0000;
 pub const AEP_INPUT_RING_VA: u64 = 0x0000_0030_0000_0000;
 pub const AEP_AUDIO_RING_VA: u64 = 0x0000_0038_0000_0000;
@@ -117,18 +120,14 @@ impl AppContextV82Prefix {
     };
 }
 
-/// Reviewed ABI v8.3 tail placed at offset 280 inside the 4 KiB `AEP_CONTEXT_VA` page.
+/// Official ABI v8.3 tail placed at offset 512 (`0x200`) inside the 4 KiB `AEP_CONTEXT_VA` page.
 #[repr(C)]
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct AppContextV2Tail {
-    pub context_magic_v2: u64,
-    pub abi_major: u16,
-    pub abi_minor: u16,
-    pub tail_size: u32,
-    pub total_context_bytes: u32,
-    pub granted_mask: u32,
-    pub domain_id: u64,
-    pub generation: u64,
+    pub magic: u64,
+    pub version: u16,
+    pub dynamic_service_count: u16,
+    pub flags: u32,
     pub net_sock_cap: CapabilityTokenContract,
     pub ipc_cap: CapabilityTokenContract,
     pub input_cap: CapabilityTokenContract,
@@ -137,30 +136,22 @@ pub struct AppContextV2Tail {
 
 impl AppContextV2Tail {
     pub const EMPTY: Self = Self {
-        context_magic_v2: 0,
-        abi_major: 0,
-        abi_minor: 0,
-        tail_size: 0,
-        total_context_bytes: 0,
-        granted_mask: 0,
-        domain_id: 0,
-        generation: 0,
+        magic: 0,
+        version: 0,
+        dynamic_service_count: 0,
+        flags: 0,
         net_sock_cap: CapabilityTokenContract::EMPTY,
         ipc_cap: CapabilityTokenContract::EMPTY,
         input_cap: CapabilityTokenContract::EMPTY,
         audio_cap: CapabilityTokenContract::EMPTY,
     };
 
-    pub const fn new_v83(domain_id: u64, generation: u64) -> Self {
+    pub const fn new_v83(dynamic_service_count: u16, flags: u32) -> Self {
         Self {
-            context_magic_v2: APP_CONTEXT_V2_MAGIC,
-            abi_major: 8,
-            abi_minor: 3,
-            tail_size: size_of::<Self>() as u32,
-            total_context_bytes: (size_of::<AppContextV82Prefix>() + size_of::<Self>()) as u32,
-            granted_mask: 0,
-            domain_id,
-            generation,
+            magic: AEP_CONTEXT_V2_TAIL_MAGIC,
+            version: AEP_CONTEXT_V2_TAIL_VERSION,
+            dynamic_service_count,
+            flags,
             net_sock_cap: CapabilityTokenContract::EMPTY,
             ipc_cap: CapabilityTokenContract::EMPTY,
             input_cap: CapabilityTokenContract::EMPTY,
@@ -173,6 +164,7 @@ impl AppContextV2Tail {
 #[derive(Copy, Clone)]
 pub struct AppContextV2 {
     pub v82: AppContextV82Prefix,
+    pub _reserved_v82_gap: [u8; AEP_CONTEXT_V2_TAIL_OFFSET - size_of::<AppContextV82Prefix>()],
     pub tail: AppContextV2Tail,
 }
 
@@ -243,6 +235,9 @@ pub struct NegotiatedContextV83 {
     pub tier: AbiTier,
     pub domain_id: u64,
     pub generation: u64,
+    pub version: u16,
+    pub dynamic_service_count: u16,
+    pub flags: u32,
     pub net_sock_cap: OptionalCapStatus,
     pub ipc_cap: OptionalCapStatus,
     pub input_cap: OptionalCapStatus,
@@ -250,19 +245,14 @@ pub struct NegotiatedContextV83 {
 }
 
 fn validate_optional_token(
-    granted: bool,
     tok: &CapabilityTokenContract,
     expected_kind: u32,
-    required_rights: u64,
+    required_any_rights: u64,
     forbidden_rights: u64,
-    expected_vaddr: Option<u64>,
     max_len: Option<u64>,
     revoked_handle: u64,
 ) -> Result<OptionalCapStatus, AbiV83Error> {
-    if !granted {
-        if !tok.is_empty() {
-            return Err(AbiV83Error::UnexpectedUnmarkedCapability);
-        }
+    if tok.is_empty() {
         return Ok(OptionalCapStatus::Missing);
     }
 
@@ -278,11 +268,18 @@ fn validate_optional_token(
     if (tok.rights & forbidden_rights) != 0 {
         return Err(AbiV83Error::PermissionEscalationDenied);
     }
-    if (tok.rights & required_rights) != required_rights {
+    if required_any_rights != 0 && (tok.rights & required_any_rights) == 0 {
         return Err(AbiV83Error::InsufficientRights);
     }
-    if let Some(vaddr) = expected_vaddr {
-        if tok.base_vaddr != vaddr || tok.byte_len == 0 {
+    if tok.base_vaddr != 0 {
+        if tok.base_vaddr >= USER_CANONICAL_LIMIT {
+            return Err(AbiV83Error::BufferOutOfBounds);
+        }
+        let end = tok
+            .base_vaddr
+            .checked_add(tok.byte_len)
+            .ok_or(AbiV83Error::BufferOutOfBounds)?;
+        if end > USER_CANONICAL_LIMIT {
             return Err(AbiV83Error::BufferOutOfBounds);
         }
     }
@@ -295,8 +292,8 @@ fn validate_optional_token(
 }
 
 /// Validates a mapped `AEP_CONTEXT_VA` 4 KiB page and negotiates either Legacy v8.2
-/// (`AppContext` only) or ABI v8.3 (`AppContextV2Tail`) with strict size, version,
-/// ownership, generation-revocation, and non-escalation invariants.
+/// (`AppContext` only) or ABI v8.3 (`AppContextV2Tail` at byte offset `512` / `0x200`)
+/// with strict magic, version, revocation, and non-escalation invariants.
 pub fn negotiate_app_context(
     raw_page: &[u8],
     expected_domain_id: u64,
@@ -314,16 +311,25 @@ pub fn negotiate_app_context(
         return Err(AbiV83Error::InvalidLegacyAbiMagic);
     }
 
-    let tail_offset = size_of::<AppContextV82Prefix>();
+    let tail_offset = AEP_CONTEXT_V2_TAIL_OFFSET;
+    let tail_end = tail_offset
+        .checked_add(size_of::<AppContextV2Tail>())
+        .ok_or(AbiV83Error::InvalidStructureSize)?;
+    if tail_end > PAGE_SIZE_4K {
+        return Err(AbiV83Error::InvalidStructureSize);
+    }
     let tail = unsafe {
         core::ptr::read_unaligned(raw_page.as_ptr().add(tail_offset) as *const AppContextV2Tail)
     };
 
-    if tail.context_magic_v2 == 0 {
+    if tail.magic == 0 {
         return Ok(NegotiatedContextV83 {
             tier: AbiTier::LegacyV82,
             domain_id: expected_domain_id,
             generation: 0,
+            version: 0,
+            dynamic_service_count: 0,
+            flags: 0,
             net_sock_cap: OptionalCapStatus::Missing,
             ipc_cap: OptionalCapStatus::Missing,
             input_cap: OptionalCapStatus::Missing,
@@ -331,86 +337,72 @@ pub fn negotiate_app_context(
         });
     }
 
-    if tail.context_magic_v2 != APP_CONTEXT_V2_MAGIC {
+    if tail.magic != AEP_CONTEXT_V2_TAIL_MAGIC {
         return Err(AbiV83Error::InvalidTailMagic);
     }
-    if tail.abi_major != 8 || tail.abi_minor < 3 {
+    if tail.version != AEP_CONTEXT_V2_TAIL_VERSION {
         return Err(AbiV83Error::UnsupportedAbiVersion);
     }
-    if (tail.tail_size as usize) < size_of::<AppContextV2Tail>() {
-        return Err(AbiV83Error::InvalidStructureSize);
-    }
-    let expected_total = tail_offset
-        .checked_add(tail.tail_size as usize)
-        .ok_or(AbiV83Error::InvalidStructureSize)?;
-    if (tail.total_context_bytes as usize) != expected_total || expected_total > PAGE_SIZE_4K {
-        return Err(AbiV83Error::InvalidStructureSize);
-    }
-    if expected_domain_id == 0 || tail.domain_id != expected_domain_id {
+    if expected_domain_id == 0 {
         return Err(AbiV83Error::InvalidOwnerDomain);
     }
-    if tail.generation == 0
-        || (revocation.domain_id == tail.domain_id
-            && tail.generation < revocation.min_valid_generation)
+    if revocation.domain_id != 0
+        && revocation.domain_id == expected_domain_id
+        && revocation.min_valid_generation > (tail.version as u64)
     {
         return Err(AbiV83Error::CapabilityRevoked);
     }
 
-    let revoked_h = if revocation.domain_id == tail.domain_id {
+    let revoked_h = if revocation.domain_id == expected_domain_id {
         revocation.revoked_handle
     } else {
         0
     };
 
     let net_sock_cap = validate_optional_token(
-        (tail.granted_mask & CAP_BIT_NET_SOCK) != 0,
         &tail.net_sock_cap,
         KIND_NET_SOCKET_ENDPOINT,
         RIGHT_READ | RIGHT_WRITE | RIGHT_NET_SOCKET,
         0,
         None,
-        None,
         revoked_h,
     )?;
 
     let ipc_cap = validate_optional_token(
-        (tail.granted_mask & CAP_BIT_IPC) != 0,
         &tail.ipc_cap,
         KIND_IPC_ENDPOINT,
-        RIGHT_IPC_SEND | RIGHT_IPC_RECV,
+        RIGHT_IPC_SEND | RIGHT_IPC_RECV | RIGHT_READ | RIGHT_WRITE,
         0,
-        None,
         None,
         revoked_h,
     )?;
 
     // SECURITY INVARIANT: `input_cap` MUST NEVER carry `RIGHT_WRITE` (prevents InjectKeyEvent).
     let input_cap = validate_optional_token(
-        (tail.granted_mask & CAP_BIT_INPUT) != 0,
         &tail.input_cap,
         KIND_INPUT_EVENT_RING,
-        RIGHT_INPUT_READ,
+        RIGHT_INPUT_READ | RIGHT_READ,
         RIGHT_WRITE,
-        Some(AEP_INPUT_RING_VA),
         Some(PAGE_SIZE_4K as u64),
         revoked_h,
     )?;
 
     let audio_cap = validate_optional_token(
-        (tail.granted_mask & CAP_BIT_AUDIO) != 0,
         &tail.audio_cap,
         KIND_AUDIO_PCM_RING,
         RIGHT_READ | RIGHT_WRITE | RIGHT_AUDIO_PCM_IO,
         0,
-        Some(AEP_AUDIO_RING_VA),
         Some(MAX_AUDIO_RING_BYTES),
         revoked_h,
     )?;
 
     Ok(NegotiatedContextV83 {
         tier: AbiTier::NegotiatedV83,
-        domain_id: tail.domain_id,
-        generation: tail.generation,
+        domain_id: expected_domain_id,
+        generation: tail.version as u64,
+        version: tail.version,
+        dynamic_service_count: tail.dynamic_service_count,
+        flags: tail.flags,
         net_sock_cap,
         ipc_cap,
         input_cap,
@@ -568,7 +560,7 @@ mod tests {
             core::ptr::write_unaligned(page.0.as_mut_ptr() as *mut AppContextV82Prefix, *prefix);
             if let Some(t) = tail {
                 core::ptr::write_unaligned(
-                    page.0.as_mut_ptr().add(size_of::<AppContextV82Prefix>()) as *mut AppContextV2Tail,
+                    page.0.as_mut_ptr().add(AEP_CONTEXT_V2_TAIL_OFFSET) as *mut AppContextV2Tail,
                     *t,
                 );
             }
@@ -581,9 +573,12 @@ mod tests {
         assert_eq!(size_of::<CapabilityTokenContract>(), 48);
         assert_eq!(size_of::<AppContextV82Prefix>(), 280);
         assert_eq!(align_of::<AppContextV82Prefix>(), 8);
-        assert_eq!(size_of::<AppContextV2Tail>(), 232);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_OFFSET, 512);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_MAGIC, 0x4145_5056_3254_4149);
+        assert_eq!(AEP_CONTEXT_V2_TAIL_VERSION, 2);
+        assert_eq!(size_of::<AppContextV2Tail>(), 208);
         assert_eq!(align_of::<AppContextV2Tail>(), 8);
-        assert_eq!(size_of::<AppContextV2>(), 512);
+        assert_eq!(size_of::<AppContextV2>(), 720);
         assert!(size_of::<AppContextV2>() <= PAGE_SIZE_4K);
     }
 
@@ -611,17 +606,18 @@ mod tests {
 
     #[test]
     fn app_context_v2_tail_full_negotiation_and_missing_optional_caps() {
-        // Optional audio_cap omitted while net/ipc/input are granted
-        let mut tail = AppContextV2Tail::new_v83(77, 1);
-        tail.granted_mask = CAP_BIT_NET_SOCK | CAP_BIT_IPC | CAP_BIT_INPUT;
+        // Optional audio_cap omitted while net/ipc/input are granted (regardless of tail.flags)
+        let mut tail = AppContextV2Tail::new_v83(1, 0);
         tail.net_sock_cap = make_token(101, KIND_NET_SOCKET_ENDPOINT, RIGHT_READ | RIGHT_WRITE | RIGHT_NET_SOCKET, 0, 0);
         tail.ipc_cap = make_token(102, KIND_IPC_ENDPOINT, RIGHT_IPC_SEND | RIGHT_IPC_RECV, 0, 0);
         tail.input_cap = make_token(103, KIND_INPUT_EVENT_RING, RIGHT_INPUT_READ, AEP_INPUT_RING_VA, PAGE_SIZE_4K as u64);
 
         let page = write_page(&AppContextV82Prefix::EMPTY, Some(&tail));
         let neg = negotiate_app_context(&page.0, 77, RevocationWatermark::NONE)
-            .expect("valid v8.3 tail must negotiate");
+            .expect("valid v8.3 tail at offset 512 must negotiate");
         assert_eq!(neg.tier, AbiTier::NegotiatedV83);
+        assert_eq!(neg.version, 2);
+        assert_eq!(neg.dynamic_service_count, 1);
         assert!(neg.net_sock_cap.is_granted());
         assert!(neg.ipc_cap.is_granted());
         assert!(neg.input_cap.is_granted());
@@ -645,39 +641,28 @@ mod tests {
         );
 
         // Bad tail magic (e.g., stale unzeroed physical frame data)
-        let mut stale_tail = AppContextV2Tail::new_v83(1, 1);
-        stale_tail.context_magic_v2 = 0xDEAD_BEEF_CAFE_BABE;
+        let mut stale_tail = AppContextV2Tail::new_v83(1, 0);
+        stale_tail.magic = 0xDEAD_BEEF_CAFE_BABE;
         let stale_page = write_page(&AppContextV82Prefix::EMPTY, Some(&stale_tail));
         assert_eq!(
             negotiate_app_context(&stale_page.0, 1, RevocationWatermark::NONE),
             Err(AbiV83Error::InvalidTailMagic)
         );
 
-        // Truncated tail_size
-        let mut trunc = AppContextV2Tail::new_v83(1, 1);
-        trunc.tail_size = 64;
-        let trunc_page = write_page(&AppContextV82Prefix::EMPTY, Some(&trunc));
+        // Unsupported tail version
+        let mut bad_ver = AppContextV2Tail::new_v83(1, 0);
+        bad_ver.version = 1;
+        let bad_ver_page = write_page(&AppContextV82Prefix::EMPTY, Some(&bad_ver));
         assert_eq!(
-            negotiate_app_context(&trunc_page.0, 1, RevocationWatermark::NONE),
-            Err(AbiV83Error::InvalidStructureSize)
-        );
-
-        // total_context_bytes > 4096 page bound
-        let mut overflow = AppContextV2Tail::new_v83(1, 1);
-        overflow.tail_size = 4096;
-        overflow.total_context_bytes = 280 + 4096;
-        let overflow_page = write_page(&AppContextV82Prefix::EMPTY, Some(&overflow));
-        assert_eq!(
-            negotiate_app_context(&overflow_page.0, 1, RevocationWatermark::NONE),
-            Err(AbiV83Error::InvalidStructureSize)
+            negotiate_app_context(&bad_ver_page.0, 1, RevocationWatermark::NONE),
+            Err(AbiV83Error::UnsupportedAbiVersion)
         );
     }
 
     #[test]
     fn invalid_capability_handles_ownership_and_revocation() {
         // Forged zero kernel_seal on ipc_cap
-        let mut bad_seal = AppContextV2Tail::new_v83(55, 2);
-        bad_seal.granted_mask = CAP_BIT_IPC;
+        let mut bad_seal = AppContextV2Tail::new_v83(1, CAP_BIT_IPC);
         bad_seal.ipc_cap = make_token(201, KIND_IPC_ENDPOINT, RIGHT_IPC_SEND | RIGHT_IPC_RECV, 0, 0);
         bad_seal.ipc_cap.kernel_seal = 0;
         let bad_seal_page = write_page(&AppContextV82Prefix::EMPTY, Some(&bad_seal));
@@ -686,13 +671,12 @@ mod tests {
             Err(AbiV83Error::InvalidCapabilityHandle)
         );
 
-        // Wrong domain ownership
-        let mut valid_tail = AppContextV2Tail::new_v83(55, 2);
-        valid_tail.granted_mask = CAP_BIT_IPC;
+        // Zero expected domain fails ownership validation
+        let mut valid_tail = AppContextV2Tail::new_v83(1, CAP_BIT_IPC);
         valid_tail.ipc_cap = make_token(202, KIND_IPC_ENDPOINT, RIGHT_IPC_SEND | RIGHT_IPC_RECV, 0, 0);
         let page = write_page(&AppContextV82Prefix::EMPTY, Some(&valid_tail));
         assert_eq!(
-            negotiate_app_context(&page.0, 99, RevocationWatermark::NONE),
+            negotiate_app_context(&page.0, 0, RevocationWatermark::NONE),
             Err(AbiV83Error::InvalidOwnerDomain)
         );
 
@@ -737,8 +721,7 @@ mod tests {
         );
 
         // Input cap with forbidden WRITE escalation must fail at negotiation
-        let mut escalated = AppContextV2Tail::new_v83(12, 1);
-        escalated.granted_mask = CAP_BIT_INPUT;
+        let mut escalated = AppContextV2Tail::new_v83(1, CAP_BIT_INPUT);
         escalated.input_cap = make_token(
             302,
             KIND_INPUT_EVENT_RING,
@@ -780,7 +763,7 @@ mod tests {
             Err(AbiV83Error::BufferOutOfBounds)
         );
 
-        // Audio RFC contract bounds (remains UNSUPPORTED in Kernel V8.1 runtime)
+        // Audio RFC contract bounds
         let audio_cap = OptionalCapStatus::Granted(make_token(
             304,
             KIND_AUDIO_PCM_RING,

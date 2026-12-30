@@ -81,13 +81,20 @@ pub extern "C" fn app_main(ctx: *mut AppContext) -> i64 {
     let win_h = a.window_h.max(240);
 
     let mut lookup = ServiceLookupResult::EMPTY;
-    let _lookup_rc = sys_lookup_service(AWE_SERVICE_NAME, &mut lookup);
+    let lookup_rc = sys_lookup_service(AWE_SERVICE_NAME, &mut lookup);
 
     console_line(
         console_cap,
         &format!(
-            "[youtube.aep] started (app_id={:#06x} target_service={} dynamic_id={} viewport={}x{})",
-            AEP_ID_YOUTUBE, AWE_SERVICE_NAME, lookup.module_id, win_w, win_h
+            "[youtube.aep] started (app_id={:#06x} target_service={} lookup_rc={} service_id={} slot_id={} ipc_cap.kind={} viewport={}x{})",
+            AEP_ID_YOUTUBE,
+            AWE_SERVICE_NAME,
+            lookup_rc,
+            lookup.service_id,
+            lookup.slot_id,
+            lookup.ipc_cap.kind,
+            win_w,
+            win_h
         ),
     );
 
